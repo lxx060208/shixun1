@@ -1,6 +1,6 @@
-// 智慧农业综合管理平台「登录与个人中心」模块 - 本地持久化「数据库」层
+// 智慧农业综合管理平台「登录与个人中心」模块 - 本地数据缓存层
 // 设计说明：
-//   本项目为纯前端实训（暂无后端），这里用 localStorage 承载关系型数据，充当“数据库”。
+//   localStorage 用作离线缓存；后端可用时以 MySQL 为主存储并同步写入。
 //   数据表结构如下：
 //     users             用户表（含 password 字段，初始默认 123456）
 //     roles             角色表
@@ -9,8 +9,7 @@
 //     operationLogs     操作日志表
 //     notifications     消息通知设置
 //     rolePermissions   角色权限映射（roleCode -> 权限 key 数组）
-//   首次启动以 mock.js 的种子数据建库；之后的增删改均即时落盘，
-//   关闭页面或重启服务后再次打开，数据仍然保留（同一源 localStorage 持久化）。
+//   本地首次启动以 mock.js 的种子数据初始化；首次连接后由 MySQL 数据覆盖缓存。
 import {
   users as seedUsers,
   roles as seedRoles,
@@ -20,6 +19,7 @@ import {
   notificationsDefaults as seedNotifications,
   rolePermissions as seedRolePermissions,
 } from './mock'
+import { pushTable, debounce, reportSyncError } from './sync'
 
 export const DB_KEY = 'samp_db_v1'
 
@@ -94,6 +94,48 @@ export const rolePermissions = db.rolePermissions
 // 整库落盘（每个写操作后调用）
 export function persist() {
   localStorage.setItem(DB_KEY, JSON.stringify(db))
+  syncDbToBackend()
+}
+
+// 把核心 7 张表防抖推送到后端（MySQL 持久化）
+const syncDbToBackend = debounce(async () => {
+  try {
+    await Promise.all([
+      pushTable('users', db.users),
+      pushTable('roles', db.roles),
+      pushTable('tenants', db.tenants),
+      pushTable('loginLogs', db.loginLogs),
+      pushTable('operationLogs', db.operationLogs),
+      pushTable('notifications', [{ id: 1, ...db.notifications }]),
+      pushTable('rolePermissions', Object.entries(db.rolePermissions).map(([roleCode, permissionKeys]) => ({ roleCode, permissionKeys }))),
+    ])
+  } catch (e) {
+    reportSyncError(e)
+  }
+}, 400)
+
+// 从后端拉取数据并覆盖本地内存（原地替换，保持已导出的引用不变）
+export function hydrateDb(data) {
+  if (!data) return
+  const replaceArr = (target, arr) => {
+    if (Array.isArray(arr)) target.splice(0, target.length, ...arr)
+  }
+  replaceArr(db.users, data.users)
+  replaceArr(db.roles, data.roles)
+  replaceArr(db.tenants, data.tenants)
+  replaceArr(db.loginLogs, data.loginLogs)
+  replaceArr(db.operationLogs, data.operationLogs)
+
+  // notifications 为单行对象
+  if (Array.isArray(data.notifications) && data.notifications[0]) {
+    for (const k in db.notifications) delete db.notifications[k]
+    Object.assign(db.notifications, data.notifications[0])
+  }
+  // rolePermissions 为 { roleCode: [keys] } 映射
+  if (Array.isArray(data.rolePermissions)) {
+    for (const k in db.rolePermissions) delete db.rolePermissions[k]
+    data.rolePermissions.forEach((r) => { db.rolePermissions[r.roleCode] = r.permissionKeys })
+  }
 }
 
 // 首次加载即落盘，确保数据库在本地被物化（后续读取由持久化结果承担）

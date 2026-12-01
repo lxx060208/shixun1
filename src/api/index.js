@@ -1,7 +1,4 @@
-// 智慧农业综合管理平台「登录与个人中心」模块 - 数据接口层
-// 说明：实训尚未联调后端，接口以本地持久化「数据库」实现（见 ./db.js）并模拟网络延迟，
-// 数据增删改即时落盘，关闭后再次启动仍然保留。函数签名与返回结构按前后端「接口契约」设计，
-// 后续可直接替换为 request.js 真实调用。
+// 智慧农业综合管理平台数据接口层：业务状态保存在本地缓存，并同步到 MySQL 后端。
 import {
   users,
   roles,
@@ -13,6 +10,8 @@ import {
   persist,
   db,
 } from './db'
+import request from './request'
+import { pushTable, debounce, reportSyncError } from './sync'
 import {
   dashboardStats,
   todos,
@@ -125,6 +124,54 @@ function persistBiz() {
     })
     localStorage.setItem(BIZ_STORE_KEY, JSON.stringify(snapshot))
   } catch (e) { /* 忽略 */ }
+  syncBizToBackend()
+}
+
+// 把业务表防抖推送到后端（bizCollections 的 key 即后端表名）
+const syncBizToBackend = debounce(async () => {
+  try {
+    await Promise.all(
+      Object.entries(bizCollections).map(([table, rows]) => pushTable(table, rows)),
+    )
+  } catch (e) { reportSyncError(e) }
+}, 400)
+
+// 从后端拉取业务数据并覆盖本地内存（原地替换，保持引用不变）
+export function hydrateBiz(data) {
+  if (!data) return
+  Object.entries(bizCollections).forEach(([table, arr]) => {
+    const rows = data[table]
+    if (Array.isArray(arr) && Array.isArray(rows)) {
+      arr.length = 0
+      arr.push(...rows)
+    }
+  })
+
+  const readOnlyCollections = {
+    controlDeviceGroups,
+    controlLogs,
+    parkSummaries,
+    gisParks,
+    utilityByPark,
+    alarmHistoryList,
+    farmPlots,
+    farmers,
+    pestLibrary,
+  }
+  Object.entries(readOnlyCollections).forEach(([table, target]) => {
+    const rows = data[table]
+    if (Array.isArray(rows)) target.splice(0, target.length, ...rows)
+  })
+
+  for (const [table, target] of [
+    ['alarmStatisticsSummary', alarmStatisticsSummary],
+    ['realtimeMetrics', realtimeMetrics],
+  ]) {
+    const row = data[table]?.[0]
+    if (row) Object.assign(target, row)
+  }
+
+  farmPlotNameList.splice(0, farmPlotNameList.length, ...farmPlots.map((plot) => plot.name))
 }
 
 ;(function restoreBiz() {
@@ -327,69 +374,11 @@ function recordOperationLog(module, operation, content) {
 }
 
 /* ------------------------- 认证 ------------------------- */
-// 登录防暴力破解策略：连续失败 5 次锁定账号 10 分钟，连续失败 3 次起升级验证码难度
-const MAX_LOGIN_ATTEMPTS = 5
-const LOCK_MINUTES = 10
+// 登录已切换到 Node.js 后端：bcrypt 校验密码 + JWT 签发，防暴力破解策略由后端实现
 export const CAPTCHA_ESCALATE_AT = 3
 
-const loginError = (message, extra = {}) => Object.assign(new Error(message), extra)
-
 export async function loginApi({ username, password }) {
-  await delay(500)
-  const user = users.find((u) => u.username === username)
-  if (!user) {
-    recordLoginLog(username, '', 0)
-    throw loginError('账号不存在或已被停用')
-  }
-  if (user.status !== 1) {
-    recordLoginLog(user.username, user.name, 0)
-    throw loginError('账号不存在或已被停用')
-  }
-
-  // 锁定期内即使密码正确也拒绝登录
-  if (user.lockedUntil && Date.now() < user.lockedUntil) {
-    recordLoginLog(user.username, user.name, 0)
-    const remain = Math.ceil((user.lockedUntil - Date.now()) / 60000)
-    throw loginError(`账号已锁定，请 ${remain} 分钟后再试`, {
-      code: 'ACCOUNT_LOCKED',
-      failedAttempts: user.failedAttempts || MAX_LOGIN_ATTEMPTS,
-    })
-  }
-  // 锁定期已过，重新计数
-  if (user.lockedUntil && Date.now() >= user.lockedUntil) {
-    user.lockedUntil = 0
-    user.failedAttempts = 0
-  }
-
-  if (password !== (user.password || '123456')) {
-    user.failedAttempts = (user.failedAttempts || 0) + 1
-    const attempts = user.failedAttempts
-    if (attempts >= MAX_LOGIN_ATTEMPTS) {
-      user.lockedUntil = Date.now() + LOCK_MINUTES * 60 * 1000
-      persist()
-      recordLoginLog(user.username, user.name, 0)
-      throw loginError(`密码连续错误 ${MAX_LOGIN_ATTEMPTS} 次，账号已锁定 ${LOCK_MINUTES} 分钟`, {
-        code: 'ACCOUNT_LOCKED',
-        failedAttempts: attempts,
-      })
-    }
-    persist()
-    recordLoginLog(user.username, user.name, 0)
-    throw loginError(`密码错误，您还可尝试 ${MAX_LOGIN_ATTEMPTS - attempts} 次，超过将锁定账号`, {
-      code: 'PASSWORD_ERROR',
-      failedAttempts: attempts,
-    })
-  }
-
-  // 登录成功：清除失败计数与锁定状态
-  user.failedAttempts = 0
-  user.lockedUntil = 0
-  persist()
-  recordLoginLog(user.username, user.name, 1)
-  return {
-    token: `mock-token-${user.id}-${Date.now()}`,
-    userInfo: stripPassword(user),
-  }
+  return request.post('/auth/login', { username, password })
 }
 
 export async function getUserInfoApi(id) {
@@ -401,19 +390,7 @@ export async function getUserInfoApi(id) {
 }
 
 export async function resetPasswordApi({ username, phone, newPassword }) {
-  await delay()
-  const user = users.find((u) => u.username === username)
-  if (!user) throw new Error('账号不存在')
-  if (user.phone !== phone) throw new Error('预留手机号不匹配')
-  user.password = newPassword
-  // 重置密码同样使所有已签发 token 失效
-  user.passwordChangedAt = Date.now()
-  // 重置密码后解除失败计数与锁定，避免用户被永久锁死
-  user.failedAttempts = 0
-  user.lockedUntil = 0
-  user.mustChangePassword = false
-  persist()
-  return { success: true }
+  return request.post('/auth/reset-password', { username, phone, newPassword })
 }
 
 /* ------------------------- 个人中心 ------------------------- */

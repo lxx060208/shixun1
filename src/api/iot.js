@@ -1,4 +1,6 @@
-// 物联网环境监测 - 数据层（模拟传感器数据 + 设备配置持久化）
+// 物联网环境监测 - 数据层（模拟传感器数据 + MySQL 同步的设备配置）
+
+import { pushTable, debounce, reportSyncError } from './sync'
 
 const DEVICE_KEY = 'samp_iot_devices_v1'
 
@@ -58,6 +60,17 @@ let devices = loadDevices()
 
 function persistDevices() {
   localStorage.setItem(DEVICE_KEY, JSON.stringify(devices))
+  syncDevicesToBackend()
+}
+
+// 设备列表防抖推送后端
+const syncDevicesToBackend = debounce(async () => {
+  try { await pushTable('iotDevices', devices) } catch (e) { reportSyncError(e) }
+}, 400)
+
+// 从后端拉取设备并覆盖本地
+export function hydrateDevices(list) {
+  if (Array.isArray(list)) devices = list
 }
 
 // ---------- 实时指标 ----------
