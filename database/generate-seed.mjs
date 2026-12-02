@@ -92,7 +92,7 @@ out.push(buildInsert('operationLogs', ['id', 'username', 'name', 'module', 'oper
 // ============================================================
 // 二、物联网感知与远程控制域
 // ============================================================
-out.push(buildInsert('iotDevices', ['id', 'name', 'type', 'typeName', 'location', 'park', 'frequency', 'status', 'lastOnline'], await iot.getDevicesApi()))
+out.push(buildInsert('iotDevices', ['id', 'name', 'type', 'typeName', 'location', 'park', 'frequency', 'status', 'lastOnline', 'maintenanceTools'], await iot.getDevicesApi()))
 out.push(buildInsert('controlDeviceGroups', ['park', 'devices'], mock.controlDeviceGroups))
 out.push(buildInsert('linkageStrategies', ['id', 'name', 'target', 'enabled', 'logic', 'conditions', 'action', 'lastTrigger'], mock.linkageStrategies))
 out.push(buildInsert('sceneTemplates', ['id', 'name', 'description', 'devices', 'enabled'], mock.sceneTemplates))
@@ -139,7 +139,7 @@ out.push(buildInsert('farmWorkOrders', [
   'id', 'orderNo', 'title', 'plot', 'taskType', 'assignee', 'deadline', 'status', 'createTime', 'updateTime', 'planId',
 ], mock.farmWorkOrders))
 out.push(buildInsert('farmRecords', [
-  'id', 'orderNo', 'plot', 'taskType', 'worker', 'workHours', 'materials', 'consumed', 'images', 'remark', 'recordTime', 'createTime', 'updateTime',
+  'id', 'orderNo', 'plot', 'taskType', 'worker', 'workHours', 'materials', 'consumed', 'harvestQty', 'harvestBatchNo', 'harvestProductId', 'images', 'remark', 'recordTime', 'createTime', 'updateTime',
 ], mock.farmRecords))
 out.push(buildInsert('farmMaterials', [
   'id', 'name', 'category', 'spec', 'unit', 'stock', 'threshold', 'location', 'createTime', 'updateTime',
@@ -148,10 +148,10 @@ out.push(buildInsert('farmPurchases', [
   'id', 'purchaseNo', 'material', 'supplier', 'quantity', 'unit', 'unitPrice', 'amount', 'purchaser', 'purchaseTime', 'createTime', 'updateTime',
 ], mock.farmPurchases))
 out.push(buildInsert('farmHarvest', [
-  'id', 'batchNo', 'plot', 'crop', 'harvestDate', 'gradeA', 'gradeB', 'gradeC', 'createTime', 'updateTime',
+  'id', 'batchNo', 'plot', 'crop', 'harvestDate', 'gradeA', 'gradeB', 'gradeC', 'quantity', 'orderNo', 'createTime', 'updateTime',
 ], mock.farmHarvest))
 out.push(buildInsert('deviceWorkOrders', [
-  'id', 'device', 'deviceCode', 'type', 'park', 'location', 'priority', 'description', 'assignee', 'progress', 'status', 'createTime', 'deadline', 'startTime', 'finishTime', 'consumed', 'logs',
+  'id', 'device', 'deviceCode', 'type', 'park', 'location', 'priority', 'description', 'reporterId', 'reporter', 'reportedAt', 'assignee', 'progress', 'status', 'createTime', 'deadline', 'startTime', 'finishTime', 'consumed', 'fixedTools', 'logs',
 ], mock.deviceWorkOrders))
 
 // ============================================================

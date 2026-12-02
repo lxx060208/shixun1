@@ -540,7 +540,7 @@ export const rolePermissions = {
     'menu-dashboard', 'btn-dashboard-view',
     'menu-profile', 'menu-profile-info', 'menu-profile-pwd', 'menu-profile-notify',
     'menu-data', 'menu-data-overview', 'menu-data-gis', 'menu-data-realtime', 'menu-data-water', 'menu-data-device', 'menu-data-alarm-farm',
-    'menu-iot', 'menu-iot-overview', 'menu-iot-weather', 'menu-iot-soil', 'menu-iot-water', 'menu-iot-video',
+    'menu-iot', 'menu-iot-overview', 'menu-iot-weather', 'menu-iot-soil', 'menu-iot-water', 'menu-iot-video', 'menu-iot-collection',
     'menu-control', 'menu-control-manual', 'menu-control-group', 'menu-control-logs',
     'menu-alarm', 'menu-alarm-realtime', 'menu-alarm-process', 'menu-alarm-history', 'menu-alarm-statistics',
     'menu-farm', 'menu-farm-plot', 'menu-farm-gis', 'menu-farm-plan', 'menu-farm-order', 'menu-farm-record', 'menu-farm-stock', 'menu-farm-harvest',
@@ -563,7 +563,7 @@ export const rolePermissions = {
   sales: [
     'menu-dashboard', 'btn-dashboard-view',
     'menu-profile', 'menu-profile-info', 'menu-profile-pwd', 'menu-profile-notify',
-    'menu-data', 'menu-data-overview', 'menu-data-water',
+    'menu-data', 'menu-data-overview', 'menu-data-water', 'menu-data-device',
     'menu-sales', 'menu-sales-products', 'menu-sales-orders', 'menu-sales-shipments', 'menu-sales-statistics', 'menu-sales-customers',
     'menu-alarm', 'menu-alarm-history',
     // 产销业务员同样可能被指派农事工单，需可进入农事台账查看本人工单与状态
@@ -574,7 +574,7 @@ export const rolePermissions = {
   agronomist: [
     'menu-dashboard', 'btn-dashboard-view',
     'menu-profile', 'menu-profile-info', 'menu-profile-pwd',
-    'menu-data', 'menu-data-overview', 'menu-data-water', 'menu-data-alarm-farm',
+    'menu-data', 'menu-data-overview', 'menu-data-water', 'menu-data-alarm-farm', 'menu-data-device',
     'menu-farm', 'menu-farm-plot', 'menu-farm-gis', 'menu-farm-plan', 'menu-farm-record', 'menu-farm-harvest',
     'menu-knowledge', 'menu-know-overview', 'menu-know-pests', 'menu-know-pest-plans', 'menu-know-manage',
     'menu-alarm', 'menu-alarm-history', 'menu-alarm-statistics',

@@ -3,7 +3,7 @@
 //   - 前端在启动时先「拉取」后端数据（hydrate），完成前不向远端「推送」，
 //     避免用本地旧数据覆盖 MySQL 中队友/自己已更新的数据；
 //   - 后续每次本地增删改，都会防抖地把对应表推送到后端（MySQL 持久化）。
-import request from './request'
+import request from './request.js'
 
 let hydrated = false
 let upCache = { t: 0, val: false }

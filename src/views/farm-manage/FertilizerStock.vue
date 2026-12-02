@@ -11,7 +11,10 @@ import {
   deleteFarmPurchaseApi,
 } from '@/api'
 import { farmMaterials, farmers, farmPurchases } from '@/api/mock'
+import { useAuthStore } from '@/stores/auth'
 
+const auth = useAuthStore()
+const canManageStock = computed(() => ['admin', 'manager'].includes(auth.userInfo?.roleCode))
 const categories = ['肥料', '农药', '种子', '种苗', '工具', '其他']
 const activeTab = ref('stock')
 
@@ -380,7 +383,7 @@ onMounted(() => {
           <template #header>
             <div class="card-header">
               <span class="table-title">库存列表<span class="record-count">共 {{ stockTotal }} 项</span></span>
-              <el-button type="primary" size="small" @click="openCreateMaterial"><el-icon><Plus /></el-icon>新增农资</el-button>
+              <el-button v-if="canManageStock" type="primary" size="small" @click="openCreateMaterial"><el-icon><Plus /></el-icon>新增农资</el-button>
             </div>
           </template>
 
@@ -418,9 +421,12 @@ onMounted(() => {
             <el-table-column prop="updateTime" label="更新时间" width="160" />
             <el-table-column label="操作" width="210" fixed="right">
               <template #default="{ row }">
-                <el-button link type="success" size="small" @click="openAdjust(row)">入库/出库</el-button>
-                <el-button link type="primary" size="small" @click="openEditMaterial(row)">编辑</el-button>
-                <el-button link type="danger" size="small" @click="removeMaterial(row)">删除</el-button>
+                <template v-if="canManageStock">
+                  <el-button link type="success" size="small" @click="openAdjust(row)">入库/出库</el-button>
+                  <el-button link type="primary" size="small" @click="openEditMaterial(row)">编辑</el-button>
+                  <el-button link type="danger" size="small" @click="removeMaterial(row)">删除</el-button>
+                </template>
+                <span v-else class="text-muted">只读</span>
               </template>
             </el-table-column>
           </el-table>
@@ -452,7 +458,7 @@ onMounted(() => {
                     <el-button @click="searchPurchases"><el-icon><Search /></el-icon></el-button>
                   </template>
                 </el-input>
-                <el-button type="primary" size="small" @click="openCreatePurchase"><el-icon><Plus /></el-icon>登记采购</el-button>
+                <el-button v-if="canManageStock" type="primary" size="small" @click="openCreatePurchase"><el-icon><Plus /></el-icon>登记采购</el-button>
               </div>
             </div>
           </template>
@@ -472,7 +478,7 @@ onMounted(() => {
             </el-table-column>
             <el-table-column prop="purchaser" label="采购人" width="90" align="center" />
             <el-table-column prop="purchaseTime" label="采购时间" width="160" />
-            <el-table-column label="操作" width="90" fixed="right">
+            <el-table-column v-if="canManageStock" label="操作" width="90" fixed="right">
               <template #default="{ row }">
                 <el-button link type="danger" size="small" @click="removePurchase(row)">删除</el-button>
               </template>

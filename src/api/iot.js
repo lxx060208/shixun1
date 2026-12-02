@@ -1,6 +1,6 @@
 // 物联网环境监测 - 数据层（模拟传感器数据 + MySQL 同步的设备配置）
 
-import { pushTable, debounce, reportSyncError } from './sync'
+import { pushTable, debounce, reportSyncError } from './sync.js'
 
 const DEVICE_KEY = 'samp_iot_devices_v1'
 
@@ -61,6 +61,18 @@ let devices = loadDevices()
 function persistDevices() {
   localStorage.setItem(DEVICE_KEY, JSON.stringify(devices))
   syncDevicesToBackend()
+}
+
+function assertDeviceConfigWrite() {
+  let roleCode = ''
+  try {
+    roleCode = JSON.parse(localStorage.getItem('samp_user') || 'null')?.roleCode || ''
+  } catch {
+    roleCode = ''
+  }
+  if (!['admin', 'manager'].includes(roleCode)) {
+    throw new Error('仅系统管理员或农场管理者可维护设备配置')
+  }
 }
 
 // 设备列表防抖推送后端
@@ -382,9 +394,39 @@ export async function getDevicesApi() {
   return devices
 }
 
+export function getDeviceMaintenanceTools(id) {
+  const device = devices.find((item) => String(item.id) === String(id))
+  return device && Array.isArray(device.maintenanceTools) ? device.maintenanceTools.slice() : []
+}
+
+export async function saveDeviceMaintenanceToolsApi(id, tools) {
+  const device = devices.find((item) => String(item.id) === String(id))
+  if (!device) throw new Error('设备不存在')
+  if (!Array.isArray(tools) || tools.some((name) => typeof name !== 'string' || !name.trim())) {
+    throw new Error('维修工具配置无效')
+  }
+  device.maintenanceTools = [...new Set(tools.map((name) => name.trim()))]
+  persistDevices()
+  clearOverviewCache()
+  return { ...device, maintenanceTools: device.maintenanceTools.slice() }
+}
+
+export function setDeviceStatusByCode(code, status) {
+  const device = devices.find((item) => String(item.id) === String(code) || item.name === code)
+  if (!device) return false
+  device.status = status
+  if (status === 'online') {
+    device.lastOnline = new Date().toISOString().slice(0, 19).replace('T', ' ')
+  }
+  persistDevices()
+  clearOverviewCache()
+  return true
+}
+
 const TYPE_NAMES = { air: '空气', soil: '土壤', water: '水质', weather: '气象', camera: '视频' }
 
 export async function saveDeviceApi(data) {
+  assertDeviceConfigWrite()
   const typeName = TYPE_NAMES[data.type] || data.typeName || '空气'
   if (data.id) {
     const idx = devices.findIndex((d) => d.id === data.id)
@@ -405,6 +447,7 @@ export async function saveDeviceApi(data) {
 }
 
 export async function deleteDeviceApi(id) {
+  assertDeviceConfigWrite()
   devices = devices.filter((d) => d.id !== id)
   persistDevices()
   clearOverviewCache()
@@ -412,8 +455,9 @@ export async function deleteDeviceApi(id) {
 }
 
 export async function toggleDeviceApi(id) {
+  assertDeviceConfigWrite()
   const d = devices.find((x) => x.id === id)
-  if (d) d.status = d.status === 'online' ? 'offline' : 'online'
+  if (d && ['online', 'offline'].includes(d.status)) d.status = d.status === 'online' ? 'offline' : 'online'
   persistDevices()
   clearOverviewCache()
   return devices

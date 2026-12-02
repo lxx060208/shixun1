@@ -100,15 +100,27 @@ export function persist() {
 // 把核心 7 张表防抖推送到后端（MySQL 持久化）
 const syncDbToBackend = debounce(async () => {
   try {
-    await Promise.all([
-      pushTable('users', db.users),
-      pushTable('roles', db.roles),
-      pushTable('tenants', db.tenants),
-      pushTable('loginLogs', db.loginLogs),
-      pushTable('operationLogs', db.operationLogs),
-      pushTable('notifications', [{ id: 1, ...db.notifications }]),
-      pushTable('rolePermissions', Object.entries(db.rolePermissions).map(([roleCode, permissionKeys]) => ({ roleCode, permissionKeys }))),
-    ])
+    let roleCode = ''
+    try {
+      roleCode = JSON.parse(localStorage.getItem('samp_user') || 'null')?.roleCode || ''
+    } catch (error) {
+      console.warn('[db] 登录用户解析失败，跳过数据同步', error)
+      return
+    }
+    const writes = roleCode === 'admin'
+      ? [
+          pushTable('users', db.users),
+          pushTable('roles', db.roles),
+          pushTable('tenants', db.tenants),
+          pushTable('loginLogs', db.loginLogs),
+          pushTable('operationLogs', db.operationLogs),
+          pushTable('notifications', [{ id: 1, ...db.notifications }]),
+          pushTable('rolePermissions', Object.entries(db.rolePermissions).map(([roleCode, permissionKeys]) => ({ roleCode, permissionKeys }))),
+        ]
+      : roleCode === 'manager'
+        ? [pushTable('notifications', [{ id: 1, ...db.notifications }])]
+        : []
+    await Promise.all(writes)
   } catch (e) {
     reportSyncError(e)
   }

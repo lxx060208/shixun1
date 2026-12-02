@@ -37,10 +37,10 @@ INSERT INTO `tenants` (`id`, `code`, `name`, `contact`, `phone`, `userQuota`, `s
 
 INSERT INTO `rolePermissions` (`roleCode`, `permissionKeys`) VALUES
   ('admin', '["menu-dashboard","btn-dashboard-view","menu-profile","menu-profile-info","menu-profile-pwd","menu-profile-notify","menu-system","menu-system-user","btn-user-add","btn-user-edit","btn-user-del","btn-user-role","menu-system-role","btn-role-add","btn-role-perm","menu-system-log","menu-system-tenant","menu-data","menu-data-overview","menu-data-gis","menu-data-realtime","menu-data-water","menu-data-device","menu-data-alarm-farm","menu-iot","menu-iot-overview","menu-iot-weather","menu-iot-soil","menu-iot-water","menu-iot-video","menu-iot-collection","menu-control","menu-control-manual","menu-control-strategy","menu-control-group","menu-control-fertilizer","menu-control-logs","menu-alarm","menu-alarm-realtime","menu-alarm-process","menu-alarm-rules","menu-alarm-history","menu-alarm-statistics","menu-farm","menu-farm-plot","menu-farm-gis","menu-farm-plan","menu-farm-order","menu-farm-record","menu-farm-stock","menu-farm-harvest","menu-sales","menu-sales-products","menu-sales-orders","menu-sales-shipments","menu-sales-statistics","menu-sales-customers","menu-knowledge","menu-know-overview","menu-know-pests","menu-know-pest-plans","menu-know-manage","data-scope","data-all"]'),
-  ('manager', '["menu-dashboard","btn-dashboard-view","menu-profile","menu-profile-info","menu-profile-pwd","menu-profile-notify","menu-data","menu-data-overview","menu-data-gis","menu-data-realtime","menu-data-water","menu-data-device","menu-data-alarm-farm","menu-iot","menu-iot-overview","menu-iot-weather","menu-iot-soil","menu-iot-water","menu-iot-video","menu-control","menu-control-manual","menu-control-group","menu-control-logs","menu-alarm","menu-alarm-realtime","menu-alarm-process","menu-alarm-history","menu-alarm-statistics","menu-farm","menu-farm-plot","menu-farm-gis","menu-farm-plan","menu-farm-order","menu-farm-record","menu-farm-stock","menu-farm-harvest","menu-sales","menu-sales-products","menu-sales-orders","menu-sales-shipments","menu-knowledge","menu-know-overview","menu-know-pests","menu-know-pest-plans","data-scope","data-dept"]'),
+  ('manager', '["menu-dashboard","btn-dashboard-view","menu-profile","menu-profile-info","menu-profile-pwd","menu-profile-notify","menu-data","menu-data-overview","menu-data-gis","menu-data-realtime","menu-data-water","menu-data-device","menu-data-alarm-farm","menu-iot","menu-iot-overview","menu-iot-weather","menu-iot-soil","menu-iot-water","menu-iot-video","menu-iot-collection","menu-control","menu-control-manual","menu-control-group","menu-control-logs","menu-alarm","menu-alarm-realtime","menu-alarm-process","menu-alarm-history","menu-alarm-statistics","menu-farm","menu-farm-plot","menu-farm-gis","menu-farm-plan","menu-farm-order","menu-farm-record","menu-farm-stock","menu-farm-harvest","menu-sales","menu-sales-products","menu-sales-orders","menu-sales-shipments","menu-knowledge","menu-know-overview","menu-know-pests","menu-know-pest-plans","data-scope","data-dept"]'),
   ('operator', '["menu-dashboard","btn-dashboard-view","menu-profile","menu-profile-info","menu-profile-pwd","menu-data","menu-data-device","menu-data-alarm-farm","menu-iot","menu-iot-overview","menu-iot-weather","menu-iot-soil","menu-iot-water","menu-iot-video","menu-iot-collection","menu-control","menu-control-manual","menu-control-group","menu-control-fertilizer","menu-control-logs","menu-alarm","menu-alarm-realtime","menu-alarm-process","menu-alarm-rules","menu-alarm-history","menu-farm","menu-farm-record","menu-farm-stock","data-scope","data-dept"]'),
-  ('sales', '["menu-dashboard","btn-dashboard-view","menu-profile","menu-profile-info","menu-profile-pwd","menu-profile-notify","menu-data","menu-data-overview","menu-data-water","menu-sales","menu-sales-products","menu-sales-orders","menu-sales-shipments","menu-sales-statistics","menu-sales-customers","menu-alarm","menu-alarm-history","menu-farm","menu-farm-record","data-scope","data-self"]'),
-  ('agronomist', '["menu-dashboard","btn-dashboard-view","menu-profile","menu-profile-info","menu-profile-pwd","menu-data","menu-data-overview","menu-data-water","menu-data-alarm-farm","menu-farm","menu-farm-plot","menu-farm-gis","menu-farm-plan","menu-farm-record","menu-farm-harvest","menu-knowledge","menu-know-overview","menu-know-pests","menu-know-pest-plans","menu-know-manage","menu-alarm","menu-alarm-history","menu-alarm-statistics","data-scope","data-self"]');
+  ('sales', '["menu-dashboard","btn-dashboard-view","menu-profile","menu-profile-info","menu-profile-pwd","menu-profile-notify","menu-data","menu-data-overview","menu-data-water","menu-data-device","menu-sales","menu-sales-products","menu-sales-orders","menu-sales-shipments","menu-sales-statistics","menu-sales-customers","menu-alarm","menu-alarm-history","menu-farm","menu-farm-record","data-scope","data-self"]'),
+  ('agronomist', '["menu-dashboard","btn-dashboard-view","menu-profile","menu-profile-info","menu-profile-pwd","menu-data","menu-data-overview","menu-data-water","menu-data-alarm-farm","menu-data-device","menu-farm","menu-farm-plot","menu-farm-gis","menu-farm-plan","menu-farm-record","menu-farm-harvest","menu-knowledge","menu-know-overview","menu-know-pests","menu-know-pest-plans","menu-know-manage","menu-alarm","menu-alarm-history","menu-alarm-statistics","data-scope","data-self"]');
 
 INSERT INTO `notifications` (`id`, `inSite`, `sms`, `wechat`, `email`, `quietEnabled`, `quietStart`, `quietEnd`) VALUES
   (1, 1, 1, 0, 1, 0, '22:00:00', '07:00:00');
@@ -60,18 +60,18 @@ INSERT INTO `operationLogs` (`id`, `username`, `name`, `module`, `operation`, `c
   (4, 'liyunwei', '李运维', '设备控制', '手动控制', '远程启动 3 号大棚水泵', '192.168.2.31', '2026-11-02 15:30:09'),
   (5, 'admin', '兰东凤', '租户管理', '新增租户', '新增租户「花溪生态果园」', '192.168.1.10', '2026-11-02 11:20:47');
 
-INSERT INTO `iotDevices` (`id`, `name`, `type`, `typeName`, `location`, `park`, `frequency`, `status`, `lastOnline`) VALUES
-  (1001, '空气站-A1', 'air', '空气', '1号温室', 'qs', 30, 'online', '2026-11-05 09:30'),
-  (1002, '土壤墒情-S02', 'soil', '土壤', '东区大田', 'qs', 60, 'online', '2026-11-05 09:28'),
-  (1003, '水质-W3', 'water', '水质', '灌溉蓄水池', 'qs', 120, 'offline', '2026-11-04 18:12'),
-  (1004, '气象站-M1', 'weather', '气象', '园区中心', 'qs', 60, 'online', '2026-11-05 09:31'),
-  (1005, '高清摄像头-C1', 'camera', '视频', '1号温室', 'qs', 0, 'online', '2026-11-05 09:31'),
-  (1006, '空气站-B1', 'air', '空气', '2号温室', 'st', 30, 'online', '2026-11-05 09:25'),
-  (1007, '土壤墒情-S12', 'soil', '土壤', '西区果园', 'st', 60, 'online', '2026-11-05 09:22'),
-  (1008, '气象站-M2', 'weather', '气象', '果园中心', 'st', 60, 'online', '2026-11-05 09:20'),
-  (1009, '水质-W8', 'water', '水质', '稻田蓄水', 'dy', 120, 'offline', '2026-11-04 17:40'),
-  (1010, '气象站-M3', 'weather', '气象', '稻渔片区', 'dy', 60, 'online', '2026-11-05 09:18'),
-  (1011, '高清摄像头-C2', 'camera', '视频', '鱼塘周界', 'dy', 0, 'online', '2026-11-05 09:18');
+INSERT INTO `iotDevices` (`id`, `name`, `type`, `typeName`, `location`, `park`, `frequency`, `status`, `lastOnline`, `maintenanceTools`) VALUES
+  (1001, '空气站-A1', 'air', '空气', '1号温室', 'qs', 30, 'online', '2026-11-05 09:30', NULL),
+  (1002, '土壤墒情-S02', 'soil', '土壤', '东区大田', 'qs', 60, 'online', '2026-11-05 09:28', NULL),
+  (1003, '水质-W3', 'water', '水质', '灌溉蓄水池', 'qs', 120, 'offline', '2026-11-04 18:12', NULL),
+  (1004, '气象站-M1', 'weather', '气象', '园区中心', 'qs', 60, 'online', '2026-11-05 09:31', NULL),
+  (1005, '高清摄像头-C1', 'camera', '视频', '1号温室', 'qs', 0, 'online', '2026-11-05 09:31', NULL),
+  (1006, '空气站-B1', 'air', '空气', '2号温室', 'st', 30, 'online', '2026-11-05 09:25', NULL),
+  (1007, '土壤墒情-S12', 'soil', '土壤', '西区果园', 'st', 60, 'online', '2026-11-05 09:22', NULL),
+  (1008, '气象站-M2', 'weather', '气象', '果园中心', 'st', 60, 'online', '2026-11-05 09:20', NULL),
+  (1009, '水质-W8', 'water', '水质', '稻田蓄水', 'dy', 120, 'offline', '2026-11-04 17:40', NULL),
+  (1010, '气象站-M3', 'weather', '气象', '稻渔片区', 'dy', 60, 'online', '2026-11-05 09:18', NULL),
+  (1011, '高清摄像头-C2', 'camera', '视频', '鱼塘周界', 'dy', 0, 'online', '2026-11-05 09:18', NULL);
 
 INSERT INTO `controlDeviceGroups` (`park`, `devices`) VALUES
   ('南山智慧农业示范园', '[{"id":"D-NS-101","name":"1 号大棚水泵","type":"水泵","location":"1 号大棚","status":"running","power":3.5,"icon":"Pouring"},{"id":"D-NS-102","name":"1 号大棚风机","type":"风机","location":"1 号大棚","status":"stopped","power":1.8,"icon":"WindPower"},{"id":"D-NS-103","name":"1 号大棚卷帘","type":"卷帘","location":"1 号大棚","status":"running","power":0.8,"icon":"Switch"},{"id":"D-NS-104","name":"1 号大棚补光灯","type":"补光灯","location":"1 号大棚","status":"stopped","power":2,"icon":"Sunny"},{"id":"D-NS-201","name":"2 号大棚水泵","type":"水泵","location":"2 号大棚","status":"stopped","power":3.5,"icon":"Pouring"},{"id":"D-NS-202","name":"2 号大棚风机","type":"风机","location":"2 号大棚","status":"running","power":1.8,"icon":"WindPower","alarm":"电流异常"},{"id":"D-NS-203","name":"2 号大棚卷帘","type":"卷帘","location":"2 号大棚","status":"running","power":0.8,"icon":"Switch"},{"id":"D-NS-204","name":"2 号大棚补光灯","type":"补光灯","location":"2 号大棚","status":"running","power":2,"icon":"Sunny"},{"id":"D-NS-301","name":"3 号大棚水泵","type":"水泵","location":"3 号大棚","status":"offline","power":3.5,"icon":"Pouring","alarm":"设备离线"},{"id":"D-NS-302","name":"3 号大棚风机","type":"风机","location":"3 号大棚","status":"stopped","power":1.8,"icon":"WindPower"},{"id":"D-NS-303","name":"3 号大棚卷帘","type":"卷帘","location":"3 号大棚","status":"stopped","power":0.8,"icon":"Switch"},{"id":"D-NS-304","name":"3 号大棚补光灯","type":"补光灯","location":"3 号大棚","status":"stopped","power":2,"icon":"Sunny"},{"id":"D-NS-B01","name":"B-01 增氧机","type":"增氧机","location":"B-01 水产区","status":"running","power":2.2,"icon":"Ship"}]'),
@@ -420,25 +420,25 @@ INSERT INTO `farmWorkOrders` (`id`, `orderNo`, `title`, `plot`, `taskType`, `ass
   (17, 'WO-20261106', 'H-05 蔬菜试验园整地', 'H-05 蔬菜试验园', '整地', NULL, '2026-11-15', '待派单', '2026-11-04 16:50:00', '2026-11-04 16:50:00', NULL),
   (18, 'WO-20261108', 'Q-02 番茄区巡检', 'Q-02 番茄区', '巡田', NULL, '2026-11-18', '待派单', '2026-11-08 11:20:00', '2026-11-08 11:20:00', NULL);
 
-INSERT INTO `farmRecords` (`id`, `orderNo`, `plot`, `taskType`, `worker`, `workHours`, `materials`, `consumed`, `images`, `remark`, `recordTime`, `createTime`, `updateTime`) VALUES
-  (1, 'WO-20260901', 'A-01 大田', '整地', '王建国', 6, '旋耕机 1 台班，平整土地 120 亩', NULL, '[]', NULL, '2026-09-14 16:20:00', '2026-09-14 16:20:00', NULL),
-  (2, 'WO-20260903', 'A-01 大田', '采收', '王建国', 8, '联合收割机 1 台班，运输车 2 趟', NULL, '[]', NULL, '2026-09-26 18:10:00', '2026-09-26 18:10:00', NULL),
-  (3, 'WO-20260905', 'A-02 蔬菜大棚区', '施肥', '陈农艺', 3.5, '复合肥 45kg，有机水溶肥 12kg', NULL, '[]', NULL, '2026-09-20 10:30:00', '2026-09-20 10:30:00', NULL),
-  (4, 'WO-20260910', 'B-01 葡萄园', '施肥', '刘星鑫', 4, '葡萄专用复合肥 60kg', NULL, '[]', NULL, '2026-09-28 15:40:00', '2026-09-28 15:40:00', NULL),
-  (5, 'WO-20260915', 'B-02 草莓园', '播种', '赵小敏', 5.5, '草莓种苗 3200 株，育苗基质 18 袋', NULL, '[]', NULL, '2026-10-03 17:05:00', '2026-10-03 17:05:00', NULL),
-  (6, 'WO-20260920', 'Q-01 叶菜区', '播种', '刘星鑫', 4.5, '生菜种子 6kg，育苗基质 20 袋', NULL, '[]', NULL, '2026-10-07 16:50:00', '2026-10-07 16:50:00', NULL),
-  (7, 'WO-20261002', 'A-02 蔬菜大棚区', '打药', '陈农艺', 2.5, '45% 代森锰锌 1.8kg，喷雾机 1 台', NULL, '[]', NULL, '2026-10-10 09:45:00', '2026-10-10 09:45:00', NULL),
-  (8, 'WO-20261008', 'Q-03 黄瓜区', '除草', '陈农艺', 3, '人工除草，清运杂草 6 车', NULL, '[]', NULL, '2026-10-22 11:20:00', '2026-10-22 11:20:00', NULL),
-  (9, 'WO-20261012', 'B-02 草莓园', '灌溉', '李运维', 2, '水肥一体机滴灌 2 小时，用水 18m³', NULL, '[]', NULL, '2026-10-18 14:30:00', '2026-10-18 14:30:00', NULL),
-  (10, 'WO-20261018', 'Q-04 西兰花区', '施肥', '陈农艺', 3.5, '尿素 25kg，有机水溶肥 10kg', NULL, '[]', NULL, '2026-11-03 10:10:00', '2026-11-03 10:10:00', NULL),
-  (11, 'WO-20261022', 'H-01 苹果园', '巡田', '赵小敏', 2, '巡田记录，发现少量蚜虫', NULL, '[]', NULL, '2026-11-04 16:15:00', '2026-11-04 16:15:00', NULL),
-  (12, 'WO-20261026', 'H-02 苹果二号园', '除草', '周运维', 4, '割草机 1 台班，清运杂草 4 车', NULL, '[]', NULL, '2026-11-06 17:30:00', '2026-11-06 17:30:00', NULL),
-  (13, 'WO-20261030', 'Q-05 叶菜二号区', '播种', '刘星鑫', 4, '生菜种子 5kg，育苗基质 16 袋', NULL, '[]', NULL, '2026-11-08 15:25:00', '2026-11-08 15:25:00', NULL),
-  (14, 'WO-20261101', 'H-03 葡萄园', '采收', '周运维', 6.5, '采收筐 120 个，运输车 3 趟', NULL, '[]', NULL, '2026-11-09 08:40:00', '2026-11-09 08:40:00', NULL),
-  (15, 'WO-20260905', 'Q-02 番茄区', '灌溉', '李运维', 1.5, '滴灌 1.5 小时，用水 12m³', NULL, '[]', NULL, '2026-09-22 09:10:00', '2026-09-22 09:10:00', NULL),
-  (16, 'WO-20260920', 'H-04 草莓园', '打药', '赵小敏', 2, '25% 吡虫啉 0.5kg', NULL, '[]', NULL, '2026-09-29 10:00:00', '2026-09-29 10:00:00', NULL),
-  (17, 'WO-20261008', 'Q-06 番茄二号区', '整地', '刘星鑫', 3, '微耕机 1 台班', NULL, '[]', NULL, '2026-10-09 14:20:00', '2026-10-09 14:20:00', NULL),
-  (18, 'WO-20261018', 'H-05 蔬菜试验园', '巡田', '陈农艺', 1.5, '巡田记录，土壤墒情正常', NULL, '[]', NULL, '2026-11-07 09:35:00', '2026-11-07 09:35:00', NULL);
+INSERT INTO `farmRecords` (`id`, `orderNo`, `plot`, `taskType`, `worker`, `workHours`, `materials`, `consumed`, `harvestQty`, `harvestBatchNo`, `harvestProductId`, `images`, `remark`, `recordTime`, `createTime`, `updateTime`) VALUES
+  (1, 'WO-20260901', 'A-01 大田', '整地', '王建国', 6, '旋耕机 1 台班，平整土地 120 亩', NULL, NULL, NULL, NULL, '[]', NULL, '2026-09-14 16:20:00', '2026-09-14 16:20:00', NULL),
+  (2, 'WO-20260903', 'A-01 大田', '采收', '王建国', 8, '联合收割机 1 台班，运输车 2 趟', NULL, NULL, NULL, NULL, '[]', NULL, '2026-09-26 18:10:00', '2026-09-26 18:10:00', NULL),
+  (3, 'WO-20260905', 'A-02 蔬菜大棚区', '施肥', '陈农艺', 3.5, '复合肥 45kg，有机水溶肥 12kg', NULL, NULL, NULL, NULL, '[]', NULL, '2026-09-20 10:30:00', '2026-09-20 10:30:00', NULL),
+  (4, 'WO-20260910', 'B-01 葡萄园', '施肥', '刘星鑫', 4, '葡萄专用复合肥 60kg', NULL, NULL, NULL, NULL, '[]', NULL, '2026-09-28 15:40:00', '2026-09-28 15:40:00', NULL),
+  (5, 'WO-20260915', 'B-02 草莓园', '播种', '赵小敏', 5.5, '草莓种苗 3200 株，育苗基质 18 袋', NULL, NULL, NULL, NULL, '[]', NULL, '2026-10-03 17:05:00', '2026-10-03 17:05:00', NULL),
+  (6, 'WO-20260920', 'Q-01 叶菜区', '播种', '刘星鑫', 4.5, '生菜种子 6kg，育苗基质 20 袋', NULL, NULL, NULL, NULL, '[]', NULL, '2026-10-07 16:50:00', '2026-10-07 16:50:00', NULL),
+  (7, 'WO-20261002', 'A-02 蔬菜大棚区', '打药', '陈农艺', 2.5, '45% 代森锰锌 1.8kg，喷雾机 1 台', NULL, NULL, NULL, NULL, '[]', NULL, '2026-10-10 09:45:00', '2026-10-10 09:45:00', NULL),
+  (8, 'WO-20261008', 'Q-03 黄瓜区', '除草', '陈农艺', 3, '人工除草，清运杂草 6 车', NULL, NULL, NULL, NULL, '[]', NULL, '2026-10-22 11:20:00', '2026-10-22 11:20:00', NULL),
+  (9, 'WO-20261012', 'B-02 草莓园', '灌溉', '李运维', 2, '水肥一体机滴灌 2 小时，用水 18m³', NULL, NULL, NULL, NULL, '[]', NULL, '2026-10-18 14:30:00', '2026-10-18 14:30:00', NULL),
+  (10, 'WO-20261018', 'Q-04 西兰花区', '施肥', '陈农艺', 3.5, '尿素 25kg，有机水溶肥 10kg', NULL, NULL, NULL, NULL, '[]', NULL, '2026-11-03 10:10:00', '2026-11-03 10:10:00', NULL),
+  (11, 'WO-20261022', 'H-01 苹果园', '巡田', '赵小敏', 2, '巡田记录，发现少量蚜虫', NULL, NULL, NULL, NULL, '[]', NULL, '2026-11-04 16:15:00', '2026-11-04 16:15:00', NULL),
+  (12, 'WO-20261026', 'H-02 苹果二号园', '除草', '周运维', 4, '割草机 1 台班，清运杂草 4 车', NULL, NULL, NULL, NULL, '[]', NULL, '2026-11-06 17:30:00', '2026-11-06 17:30:00', NULL),
+  (13, 'WO-20261030', 'Q-05 叶菜二号区', '播种', '刘星鑫', 4, '生菜种子 5kg，育苗基质 16 袋', NULL, NULL, NULL, NULL, '[]', NULL, '2026-11-08 15:25:00', '2026-11-08 15:25:00', NULL),
+  (14, 'WO-20261101', 'H-03 葡萄园', '采收', '周运维', 6.5, '采收筐 120 个，运输车 3 趟', NULL, NULL, NULL, NULL, '[]', NULL, '2026-11-09 08:40:00', '2026-11-09 08:40:00', NULL),
+  (15, 'WO-20260905', 'Q-02 番茄区', '灌溉', '李运维', 1.5, '滴灌 1.5 小时，用水 12m³', NULL, NULL, NULL, NULL, '[]', NULL, '2026-09-22 09:10:00', '2026-09-22 09:10:00', NULL),
+  (16, 'WO-20260920', 'H-04 草莓园', '打药', '赵小敏', 2, '25% 吡虫啉 0.5kg', NULL, NULL, NULL, NULL, '[]', NULL, '2026-09-29 10:00:00', '2026-09-29 10:00:00', NULL),
+  (17, 'WO-20261008', 'Q-06 番茄二号区', '整地', '刘星鑫', 3, '微耕机 1 台班', NULL, NULL, NULL, NULL, '[]', NULL, '2026-10-09 14:20:00', '2026-10-09 14:20:00', NULL),
+  (18, 'WO-20261018', 'H-05 蔬菜试验园', '巡田', '陈农艺', 1.5, '巡田记录，土壤墒情正常', NULL, NULL, NULL, NULL, '[]', NULL, '2026-11-07 09:35:00', '2026-11-07 09:35:00', NULL);
 
 INSERT INTO `farmMaterials` (`id`, `name`, `category`, `spec`, `unit`, `stock`, `threshold`, `location`, `createTime`, `updateTime`) VALUES
   (1, '复合肥（15-15-15）', '肥料', '50kg/袋', '袋', 120, 30, '南山农资库', NULL, '2026-11-03 16:30:00'),
@@ -507,30 +507,30 @@ INSERT INTO `farmPurchases` (`id`, `purchaseNo`, `material`, `supplier`, `quanti
   (11, 'CG-20261105', '灌溉滴灌带', '渝北节水灌溉工程部', 20, '卷', 260, 5200, '李运维', '2026-11-05 10:20:00', '2026-11-05 10:20:00', NULL),
   (12, 'CG-20261108', '水果黄瓜种子', '川渝种业有限公司', 24, '罐', 145, 3480, '赵小敏', '2026-11-08 11:40:00', '2026-11-08 11:40:00', NULL);
 
-INSERT INTO `farmHarvest` (`id`, `batchNo`, `plot`, `crop`, `harvestDate`, `gradeA`, `gradeB`, `gradeC`, `createTime`, `updateTime`) VALUES
-  (1, 'HV-20260901', 'A-01 大田', '水稻', '2026-09-02', 2300, 800, 200, '2026-09-02 18:30:00', NULL),
-  (2, 'HV-20260908', 'A-01 大田', '水稻', '2026-09-08', 2100, 700, 200, '2026-09-08 17:20:00', NULL),
-  (3, 'HV-20260915', 'A-02 蔬菜大棚区', '番茄', '2026-09-15', 1600, 750, 250, '2026-09-15 16:40:00', NULL),
-  (4, 'HV-20260922', 'A-02 蔬菜大棚区', '番茄', '2026-09-22', 1450, 700, 250, '2026-09-22 15:10:00', NULL),
-  (5, 'HV-20260928', 'B-01 葡萄园', '葡萄', '2026-09-28', 1300, 650, 250, '2026-09-28 18:00:00', NULL),
-  (6, 'HV-20261003', 'B-01 葡萄园', '葡萄', '2026-10-03', 1150, 600, 250, '2026-10-03 17:30:00', NULL),
-  (7, 'HV-20261008', 'B-02 草莓园', '草莓', '2026-10-08', 1050, 550, 200, '2026-10-08 16:10:00', NULL),
-  (8, 'HV-20261012', 'B-02 草莓园', '草莓', '2026-10-12', 980, 520, 200, '2026-10-12 17:50:00', NULL),
-  (9, 'HV-20261018', 'Q-01 叶菜区', '生菜', '2026-10-18', 1250, 650, 200, '2026-10-18 15:40:00', NULL),
-  (10, 'HV-20261022', 'Q-03 黄瓜区', '黄瓜', '2026-10-22', 1500, 800, 300, '2026-10-22 16:20:00', NULL),
-  (11, 'HV-20261028', 'Q-04 西兰花区', '西兰花', '2026-10-28', 1300, 750, 250, '2026-10-28 15:50:00', NULL),
-  (12, 'HV-20261102', 'H-01 苹果园', '苹果', '2026-11-02', 1900, 950, 350, '2026-11-02 17:10:00', NULL),
-  (13, 'HV-20261105', 'H-02 苹果二号园', '苹果', '2026-11-05', 2200, 1100, 500, '2026-11-05 16:30:00', NULL),
-  (14, 'HV-20261109', 'H-03 葡萄园', '葡萄', '2026-11-09', 3300, 1600, 600, '2026-11-09 08:50:00', NULL);
+INSERT INTO `farmHarvest` (`id`, `batchNo`, `plot`, `crop`, `harvestDate`, `gradeA`, `gradeB`, `gradeC`, `quantity`, `orderNo`, `createTime`, `updateTime`) VALUES
+  (1, 'HV-20260901', 'A-01 大田', '水稻', '2026-09-02', 2300, 800, 200, NULL, NULL, '2026-09-02 18:30:00', NULL),
+  (2, 'HV-20260908', 'A-01 大田', '水稻', '2026-09-08', 2100, 700, 200, NULL, NULL, '2026-09-08 17:20:00', NULL),
+  (3, 'HV-20260915', 'A-02 蔬菜大棚区', '番茄', '2026-09-15', 1600, 750, 250, NULL, NULL, '2026-09-15 16:40:00', NULL),
+  (4, 'HV-20260922', 'A-02 蔬菜大棚区', '番茄', '2026-09-22', 1450, 700, 250, NULL, NULL, '2026-09-22 15:10:00', NULL),
+  (5, 'HV-20260928', 'B-01 葡萄园', '葡萄', '2026-09-28', 1300, 650, 250, NULL, NULL, '2026-09-28 18:00:00', NULL),
+  (6, 'HV-20261003', 'B-01 葡萄园', '葡萄', '2026-10-03', 1150, 600, 250, NULL, NULL, '2026-10-03 17:30:00', NULL),
+  (7, 'HV-20261008', 'B-02 草莓园', '草莓', '2026-10-08', 1050, 550, 200, NULL, NULL, '2026-10-08 16:10:00', NULL),
+  (8, 'HV-20261012', 'B-02 草莓园', '草莓', '2026-10-12', 980, 520, 200, NULL, NULL, '2026-10-12 17:50:00', NULL),
+  (9, 'HV-20261018', 'Q-01 叶菜区', '生菜', '2026-10-18', 1250, 650, 200, NULL, NULL, '2026-10-18 15:40:00', NULL),
+  (10, 'HV-20261022', 'Q-03 黄瓜区', '黄瓜', '2026-10-22', 1500, 800, 300, NULL, NULL, '2026-10-22 16:20:00', NULL),
+  (11, 'HV-20261028', 'Q-04 西兰花区', '西兰花', '2026-10-28', 1300, 750, 250, NULL, NULL, '2026-10-28 15:50:00', NULL),
+  (12, 'HV-20261102', 'H-01 苹果园', '苹果', '2026-11-02', 1900, 950, 350, NULL, NULL, '2026-11-02 17:10:00', NULL),
+  (13, 'HV-20261105', 'H-02 苹果二号园', '苹果', '2026-11-05', 2200, 1100, 500, NULL, NULL, '2026-11-05 16:30:00', NULL),
+  (14, 'HV-20261109', 'H-03 葡萄园', '葡萄', '2026-11-09', 3300, 1600, 600, NULL, NULL, '2026-11-09 08:50:00', NULL);
 
-INSERT INTO `deviceWorkOrders` (`id`, `device`, `deviceCode`, `type`, `park`, `location`, `priority`, `description`, `assignee`, `progress`, `status`, `createTime`, `deadline`, `startTime`, `finishTime`, `consumed`, `logs`) VALUES
-  ('WO20261103001', '3 号大棚水泵', 'D-NS-301', '故障维修', '南山智慧农业示范园', '3 号大棚', '高', '水泵离线，疑似控制柜跳闸，需现场排查供电与接触器', '李运维', 60, '处理中', '2026-11-03 08:20', '2026-11-04', '2026-11-03 09:10', NULL, '[{"material":"数字万用表","quantity":1,"unit":"台","returned":0,"returnTime":""}]', '[{"time":"2026-11-03 08:20","action":"创建工单","operator":"系统","remark":"设备离线告警自动生成"},{"time":"2026-11-03 08:45","action":"派发工单","operator":"陈场长","remark":"指派李运维处理，要求当日恢复供水"},{"time":"2026-11-03 09:10","action":"开始执行","operator":"李运维","remark":"已到达现场，拆检控制柜"},{"time":"2026-11-03 09:20","action":"领用工具","operator":"李运维","remark":"领用数字万用表 1 台，用于控制柜电路检测"},{"time":"2026-11-03 11:30","action":"进度更新","operator":"李运维","remark":"已更换接触器，待通电测试（60%）"}]'),
-  ('WO20261103002', '2 号大棚风机', 'D-NS-202', '故障维修', '南山智慧农业示范园', '2 号大棚', '中', '电流异常报警，风机运行异响，需检查轴承与皮带', '周运维', 85, '处理中', '2026-11-03 10:05', '2026-11-05', '2026-11-03 13:20', NULL, '[]', '[{"time":"2026-11-03 10:05","action":"创建工单","operator":"陈场长","remark":"巡检发现风机异响"},{"time":"2026-11-03 11:00","action":"派发工单","operator":"陈场长","remark":"指派周运维处理"},{"time":"2026-11-03 13:20","action":"开始执行","operator":"周运维","remark":"已断电挂牌，开始拆检"},{"time":"2026-11-04 09:40","action":"进度更新","operator":"周运维","remark":"已更换轴承，待试运行（85%）"}]'),
-  ('WO20261102003', 'B-01 水质传感器', 'WQ-B01', '校准维护', '清水有机蔬菜基地', 'B-01 水质监测点', '中', '溶解氧数据漂移，需现场校准并更换探头保护套', '李运维', 100, '已完成', '2026-11-02 08:30', '2026-11-03', '2026-11-02 09:00', '2026-11-02 11:20', '[{"material":"绝缘胶带","quantity":1,"unit":"卷"}]', '[{"time":"2026-11-02 08:30","action":"创建工单","operator":"系统","remark":"数据漂移超过阈值"},{"time":"2026-11-02 08:50","action":"派发工单","operator":"陈场长","remark":"指派李运维校准"},{"time":"2026-11-02 09:00","action":"开始执行","operator":"李运维","remark":"现场校准溶解氧探头"},{"time":"2026-11-02 11:20","action":"完成工单","operator":"李运维","remark":"校准完成，数据恢复正常"}]'),
-  ('WO20261102004', 'A 区滴灌电磁阀组', 'IR-A-01', '定期保养', '南山智慧农业示范园', 'A 区滴灌首部', '低', '季度保养：阀体除垢、密封圈检查、线路紧固', '周运维', 100, '已完成', '2026-11-02 14:00', '2026-11-04', '2026-11-02 15:00', '2026-11-02 17:40', '[]', '[{"time":"2026-11-02 14:00","action":"创建工单","operator":"陈场长","remark":"季度保养计划"},{"time":"2026-11-02 14:30","action":"派发工单","operator":"陈场长","remark":"指派周运维执行"},{"time":"2026-11-02 15:00","action":"开始执行","operator":"周运维","remark":"逐阀除垢并检查密封"},{"time":"2026-11-02 17:40","action":"完成工单","operator":"周运维","remark":"保养完成，无渗漏"}]'),
-  ('WO20261101005', '园区气象站', 'WS-NS-01', '巡检', '南山智慧农业示范园', '气象站', '低', '月度巡检：传感器清洁、立杆固定、供电检查', '李运维', 100, '已完成', '2026-11-01 09:00', '2026-11-02', '2026-11-01 10:00', '2026-11-01 11:30', '[]', '[{"time":"2026-11-01 09:00","action":"创建工单","operator":"系统","remark":"月度巡检计划"},{"time":"2026-11-01 09:30","action":"派发工单","operator":"陈场长","remark":"指派李运维巡检"},{"time":"2026-11-01 10:00","action":"开始执行","operator":"李运维","remark":"清洁雨量筒与风速仪"},{"time":"2026-11-01 11:30","action":"完成工单","operator":"李运维","remark":"巡检完成，数据正常"}]'),
-  ('WO20261105006', 'H-02 土壤传感器', 'SL-H02', '故障维修', '花溪生态果园', 'H-02 苹果二号园', '高', '土壤湿度数据长时间无变化，疑似探头失效或线路断路', NULL, 0, '待派单', '2026-11-05 08:40', '2026-11-06', NULL, NULL, '[]', '[{"time":"2026-11-05 08:40","action":"创建工单","operator":"系统","remark":"数据长时间无变化自动生成"}]'),
-  ('WO20261106007', 'Q-04 灌溉控制器', 'IR-Q-04', '故障维修', '清水有机蔬菜基地', 'Q-04 西兰花区', '中', '控制器无法远程下发灌溉指令，需检查通讯模块与供电', NULL, 0, '待派单', '2026-11-06 09:15', '2026-11-07', NULL, NULL, '[]', '[{"time":"2026-11-06 09:15","action":"创建工单","operator":"系统","remark":"远程控制失败自动生成"}]');
+INSERT INTO `deviceWorkOrders` (`id`, `device`, `deviceCode`, `type`, `park`, `location`, `priority`, `description`, `reporterId`, `reporter`, `reportedAt`, `assignee`, `progress`, `status`, `createTime`, `deadline`, `startTime`, `finishTime`, `consumed`, `fixedTools`, `logs`) VALUES
+  ('WO20261103001', '3 号大棚水泵', 'D-NS-301', '故障维修', '南山智慧农业示范园', '3 号大棚', '高', '水泵离线，疑似控制柜跳闸，需现场排查供电与接触器', NULL, NULL, NULL, '李运维', 60, '处理中', '2026-11-03 08:20', '2026-11-04', '2026-11-03 09:10', NULL, '[{"material":"数字万用表","quantity":1,"unit":"台","returned":0,"returnTime":""}]', NULL, '[{"time":"2026-11-03 08:20","action":"创建工单","operator":"系统","remark":"设备离线告警自动生成"},{"time":"2026-11-03 08:45","action":"派发工单","operator":"陈场长","remark":"指派李运维处理，要求当日恢复供水"},{"time":"2026-11-03 09:10","action":"开始执行","operator":"李运维","remark":"已到达现场，拆检控制柜"},{"time":"2026-11-03 09:20","action":"领用工具","operator":"李运维","remark":"领用数字万用表 1 台，用于控制柜电路检测"},{"time":"2026-11-03 11:30","action":"进度更新","operator":"李运维","remark":"已更换接触器，待通电测试（60%）"}]'),
+  ('WO20261103002', '2 号大棚风机', 'D-NS-202', '故障维修', '南山智慧农业示范园', '2 号大棚', '中', '电流异常报警，风机运行异响，需检查轴承与皮带', NULL, NULL, NULL, '周运维', 85, '处理中', '2026-11-03 10:05', '2026-11-05', '2026-11-03 13:20', NULL, '[]', NULL, '[{"time":"2026-11-03 10:05","action":"创建工单","operator":"陈场长","remark":"巡检发现风机异响"},{"time":"2026-11-03 11:00","action":"派发工单","operator":"陈场长","remark":"指派周运维处理"},{"time":"2026-11-03 13:20","action":"开始执行","operator":"周运维","remark":"已断电挂牌，开始拆检"},{"time":"2026-11-04 09:40","action":"进度更新","operator":"周运维","remark":"已更换轴承，待试运行（85%）"}]'),
+  ('WO20261102003', 'B-01 水质传感器', 'WQ-B01', '校准维护', '清水有机蔬菜基地', 'B-01 水质监测点', '中', '溶解氧数据漂移，需现场校准并更换探头保护套', NULL, NULL, NULL, '李运维', 100, '已完成', '2026-11-02 08:30', '2026-11-03', '2026-11-02 09:00', '2026-11-02 11:20', '[{"material":"绝缘胶带","quantity":1,"unit":"卷"}]', NULL, '[{"time":"2026-11-02 08:30","action":"创建工单","operator":"系统","remark":"数据漂移超过阈值"},{"time":"2026-11-02 08:50","action":"派发工单","operator":"陈场长","remark":"指派李运维校准"},{"time":"2026-11-02 09:00","action":"开始执行","operator":"李运维","remark":"现场校准溶解氧探头"},{"time":"2026-11-02 11:20","action":"完成工单","operator":"李运维","remark":"校准完成，数据恢复正常"}]'),
+  ('WO20261102004', 'A 区滴灌电磁阀组', 'IR-A-01', '定期保养', '南山智慧农业示范园', 'A 区滴灌首部', '低', '季度保养：阀体除垢、密封圈检查、线路紧固', NULL, NULL, NULL, '周运维', 100, '已完成', '2026-11-02 14:00', '2026-11-04', '2026-11-02 15:00', '2026-11-02 17:40', '[]', NULL, '[{"time":"2026-11-02 14:00","action":"创建工单","operator":"陈场长","remark":"季度保养计划"},{"time":"2026-11-02 14:30","action":"派发工单","operator":"陈场长","remark":"指派周运维执行"},{"time":"2026-11-02 15:00","action":"开始执行","operator":"周运维","remark":"逐阀除垢并检查密封"},{"time":"2026-11-02 17:40","action":"完成工单","operator":"周运维","remark":"保养完成，无渗漏"}]'),
+  ('WO20261101005', '园区气象站', 'WS-NS-01', '巡检', '南山智慧农业示范园', '气象站', '低', '月度巡检：传感器清洁、立杆固定、供电检查', NULL, NULL, NULL, '李运维', 100, '已完成', '2026-11-01 09:00', '2026-11-02', '2026-11-01 10:00', '2026-11-01 11:30', '[]', NULL, '[{"time":"2026-11-01 09:00","action":"创建工单","operator":"系统","remark":"月度巡检计划"},{"time":"2026-11-01 09:30","action":"派发工单","operator":"陈场长","remark":"指派李运维巡检"},{"time":"2026-11-01 10:00","action":"开始执行","operator":"李运维","remark":"清洁雨量筒与风速仪"},{"time":"2026-11-01 11:30","action":"完成工单","operator":"李运维","remark":"巡检完成，数据正常"}]'),
+  ('WO20261105006', 'H-02 土壤传感器', 'SL-H02', '故障维修', '花溪生态果园', 'H-02 苹果二号园', '高', '土壤湿度数据长时间无变化，疑似探头失效或线路断路', NULL, NULL, NULL, NULL, 0, '待派单', '2026-11-05 08:40', '2026-11-06', NULL, NULL, '[]', NULL, '[{"time":"2026-11-05 08:40","action":"创建工单","operator":"系统","remark":"数据长时间无变化自动生成"}]'),
+  ('WO20261106007', 'Q-04 灌溉控制器', 'IR-Q-04', '故障维修', '清水有机蔬菜基地', 'Q-04 西兰花区', '中', '控制器无法远程下发灌溉指令，需检查通讯模块与供电', NULL, NULL, NULL, NULL, 0, '待派单', '2026-11-06 09:15', '2026-11-07', NULL, NULL, '[]', NULL, '[{"time":"2026-11-06 09:15","action":"创建工单","operator":"系统","remark":"远程控制失败自动生成"}]');
 
 INSERT INTO `salesProducts` (`id`, `name`, `category`, `variety`, `grade`, `spec`, `unit`, `price`, `stock`, `park`, `plotCode`, `crop`, `status`, `image`, `description`, `updateTime`) VALUES
   ('P001', '南山有机番茄', '蔬菜', '番茄', 'A级', '5kg/箱', 'kg', 12.8, 860, '南山智慧农业示范园', 'A-02', '番茄', '上架', NULL, '大棚有机种植，果形圆整、糖度稳定，适合商超与餐饮直供。', '2026-11-04 16:20:00'),

@@ -141,8 +141,9 @@ CREATE TABLE IF NOT EXISTS iotDevices (
   location   VARCHAR(128) DEFAULT NULL COMMENT '安装位置',
   park       VARCHAR(128) NOT NULL COMMENT '所属园区（逻辑参照 tenants.name）',
   frequency  INT          DEFAULT NULL COMMENT '采集频率（秒）',
-  status     VARCHAR(16)  NOT NULL DEFAULT 'online' COMMENT '在线状态 online/offline',
+  status     VARCHAR(16)   NOT NULL DEFAULT 'online' COMMENT '设备状态 online/offline/fault/maintenance',
   lastOnline DATETIME     DEFAULT NULL COMMENT '最后在线时间',
+  maintenanceTools JSON   DEFAULT NULL COMMENT '设备固定维修工具名称数组',
   PRIMARY KEY (id),
   KEY idx_iotDevices_park (park)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='物联网设备表';
@@ -434,6 +435,9 @@ CREATE TABLE IF NOT EXISTS farmRecords (
   workHours  DECIMAL(6,1)  DEFAULT 0 COMMENT '工时',
   materials  VARCHAR(500)  DEFAULT NULL COMMENT '使用农资（描述文本）',
   consumed   JSON          DEFAULT NULL COMMENT '消耗物料明细数组（运行时）',
+  harvestQty DECIMAL(12,2) DEFAULT NULL COMMENT '采收工单产量（千克）',
+  harvestBatchNo VARCHAR(64) DEFAULT NULL COMMENT '关联采收批次号',
+  harvestProductId VARCHAR(32) DEFAULT NULL COMMENT '关联入库商品编码',
   images     JSON          DEFAULT NULL COMMENT '现场图片数组',
   remark     VARCHAR(255)  DEFAULT NULL COMMENT '备注',
   recordTime DATETIME      DEFAULT NULL COMMENT '记录时间',
@@ -500,6 +504,8 @@ CREATE TABLE IF NOT EXISTS farmHarvest (
   gradeA      DECIMAL(12,2) DEFAULT 0 COMMENT 'A级产量',
   gradeB      DECIMAL(12,2) DEFAULT 0 COMMENT 'B级产量',
   gradeC      DECIMAL(12,2) DEFAULT 0 COMMENT 'C级产量',
+  quantity    DECIMAL(12,2) DEFAULT NULL COMMENT '未分级总产量（千克）',
+  orderNo     VARCHAR(64)   DEFAULT NULL COMMENT '来源农事工单号',
   createTime  DATETIME      DEFAULT NULL COMMENT '创建时间',
   updateTime  DATETIME      DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (id),
@@ -516,6 +522,9 @@ CREATE TABLE IF NOT EXISTS deviceWorkOrders (
   location    VARCHAR(128) DEFAULT NULL COMMENT '位置',
   priority    VARCHAR(16)  DEFAULT NULL COMMENT '优先级',
   description VARCHAR(500) DEFAULT NULL COMMENT '问题描述',
+  reporterId  BIGINT UNSIGNED DEFAULT NULL COMMENT '故障上报人账号ID',
+  reporter    VARCHAR(64)  DEFAULT NULL COMMENT '故障上报人姓名',
+  reportedAt  DATETIME     DEFAULT NULL COMMENT '故障上报时间',
   assignee    VARCHAR(64)  DEFAULT NULL COMMENT '指派人',
   progress    INT          DEFAULT 0 COMMENT '进度',
   status      VARCHAR(16)  DEFAULT NULL COMMENT '状态',
@@ -524,6 +533,7 @@ CREATE TABLE IF NOT EXISTS deviceWorkOrders (
   startTime   DATETIME     DEFAULT NULL COMMENT '开始时间',
   finishTime  DATETIME     DEFAULT NULL COMMENT '完成时间',
   consumed    JSON         DEFAULT NULL COMMENT '消耗物料数组',
+  fixedTools  JSON         DEFAULT NULL COMMENT '该设备固定维修工具名称数组',
   logs        JSON         DEFAULT NULL COMMENT '处理日志数组',
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='设备工单表';

@@ -3,7 +3,10 @@ import { reactive, ref, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getFarmHarvestApi, saveFarmHarvestApi, deleteFarmHarvestApi } from '@/api'
 import { farmCrops, farmPlotNameList } from '@/api/mock'
+import { useAuthStore } from '@/stores/auth'
 
+const auth = useAuthStore()
+const canManageHarvest = computed(() => ['admin', 'manager'].includes(auth.userInfo?.roleCode))
 const loading = ref(false)
 const list = ref([])
 const total = ref(0)
@@ -38,6 +41,7 @@ const rules = {
 const formTotal = computed(() => Number(form.gradeA) + Number(form.gradeB) + Number(form.gradeC))
 
 function batchQuantity(row) {
+  if (row.quantity !== null && row.quantity !== undefined) return Number(row.quantity) || 0
   return (Number(row.gradeA) || 0) + (Number(row.gradeB) || 0) + (Number(row.gradeC) || 0)
 }
 
@@ -213,7 +217,7 @@ onMounted(load)
       <template #header>
         <div class="card-header">
           <span class="table-title">采收批次<span class="record-count">共 {{ total }} 批</span></span>
-          <el-button type="primary" size="small" @click="openCreate"><el-icon><Plus /></el-icon>登记采收</el-button>
+          <el-button v-if="canManageHarvest" type="primary" size="small" @click="openCreate"><el-icon><Plus /></el-icon>登记采收</el-button>
         </div>
       </template>
 
@@ -228,17 +232,23 @@ onMounted(load)
         <el-table-column label="分级记录(kg)" min-width="230">
           <template #default="{ row }">
             <div class="grade-cell">
-              <el-tag type="warning" size="small" effect="plain">特级 {{ row.gradeA }}</el-tag>
-              <el-tag type="success" size="small" effect="plain">一级 {{ row.gradeB }}</el-tag>
-              <el-tag type="info" size="small" effect="plain">二级 {{ row.gradeC }}</el-tag>
+              <el-tag v-if="row.orderNo" type="info" size="small" effect="plain">工单采收 · 未分级</el-tag>
+              <template v-else>
+                <el-tag type="warning" size="small" effect="plain">特级 {{ row.gradeA }}</el-tag>
+                <el-tag type="success" size="small" effect="plain">一级 {{ row.gradeB }}</el-tag>
+                <el-tag type="info" size="small" effect="plain">二级 {{ row.gradeC }}</el-tag>
+              </template>
             </div>
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="登记时间" width="160" />
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column v-if="canManageHarvest" label="操作" width="150" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="danger" size="small" @click="removeBatch(row)">删除</el-button>
+            <template v-if="!row.orderNo">
+              <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button link type="danger" size="small" @click="removeBatch(row)">删除</el-button>
+            </template>
+            <el-tag v-else type="info" size="small" effect="plain">关联工单</el-tag>
           </template>
         </el-table-column>
       </el-table>
