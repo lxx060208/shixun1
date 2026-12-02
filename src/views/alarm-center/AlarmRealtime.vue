@@ -20,14 +20,73 @@ let timer = null
 const detailVisible = ref(false)
 const detailAlarm = ref(null)
 
+const confirmVisible = ref(false)
+const confirmAlarm = ref(null)
+const confirmPhotos = ref([])
+
 const handleVisible = ref(false)
 const handleAlarm = ref(null)
 const handleNote = ref('')
+const handlePhotos = ref([])
 const submitting = ref(false)
 
 const levelOptions = ['全部', '严重', '警告', '提示']
 
 const operator = computed(() => auth.userInfo?.name || '系统管理员')
+
+// 图片压缩 → base64（Mock 阶段用 base64 存 localStorage）
+async function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = (e) => resolve(e.target.result)
+    reader.onerror = reject
+    reader.readAsDataURL(file.raw)
+  })
+}
+
+async function compressImage(file) {
+  // 超过 800KB 压缩到最大 800px
+  if (!file.size || file.size <= 800 * 1024) return fileToBase64(file)
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => {
+      const maxSide = 800
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height))
+      const w = Math.round(img.width * scale)
+      const h = Math.round(img.height * scale)
+      const canvas = document.createElement('canvas')
+      canvas.width = w; canvas.height = h
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(img, 0, 0, w, h)
+      resolve(canvas.toDataURL('image/jpeg', 0.75))
+    }
+    img.src = URL.createObjectURL(file.raw)
+  })
+}
+
+function beforeConfirmUpload(file) {
+  const isImage = file.type.startsWith('image/')
+  if (!isImage) { ElMessage.error('只能上传图片'); return false }
+  if (confirmPhotos.value.length >= 3) { ElMessage.warning('最多 3 张'); return false }
+  return true
+}
+async function onConfirmUpload(file) {
+  const b64 = await compressImage(file)
+  confirmPhotos.value.push(b64)
+}
+function removeConfirmPhoto(idx) { confirmPhotos.value.splice(idx, 1) }
+
+function beforeHandleUpload(file) {
+  const isImage = file.type.startsWith('image/')
+  if (!isImage) { ElMessage.error('只能上传图片'); return false }
+  if (handlePhotos.value.length >= 3) { ElMessage.warning('最多 3 张'); return false }
+  return true
+}
+async function onHandleUpload(file) {
+  const b64 = await compressImage(file)
+  handlePhotos.value.push(b64)
+}
+function removeHandlePhoto(idx) { handlePhotos.value.splice(idx, 1) }
 
 const filteredAlarms = computed(() =>
   alarms.value.filter((a) => {
@@ -82,25 +141,32 @@ async function load() {
   }
 }
 
-async function confirmAlarm(row) {
-  await ElMessageBox.confirm(`确认告警「${row.device} · ${row.type}」？确认后将进入处置环节。`, '确认告警', {
-    confirmButtonText: '确认',
-    cancelButtonText: '取消',
-    type: 'warning',
-  })
+function openConfirm(row) {
+  confirmAlarm.value = row
+  confirmPhotos.value = []
+  confirmVisible.value = true
+}
+
+async function submitConfirm() {
+  submitting.value = true
   try {
-    await confirmAlarmApi(row.id, operator.value)
+    await confirmAlarmApi(confirmAlarm.value.id, operator.value, confirmPhotos.value)
     ElMessage.success('告警已确认')
+    confirmVisible.value = false
     await load()
-    if (detailVisible.value && detailAlarm.value?.id === row.id) detailAlarm.value = alarms.value.find((a) => a.id === row.id)
+    if (detailVisible.value && detailAlarm.value?.id === confirmAlarm.value.id)
+      detailAlarm.value = alarms.value.find((a) => a.id === confirmAlarm.value.id)
   } catch (e) {
     ElMessage.error(e.message || '确认失败')
+  } finally {
+    submitting.value = false
   }
 }
 
 function openHandle(row) {
   handleAlarm.value = row
   handleNote.value = ''
+  handlePhotos.value = []
   handleVisible.value = true
 }
 
@@ -109,9 +175,17 @@ async function submitHandle() {
     ElMessage.warning('请填写处置说明')
     return
   }
+  if (!handlePhotos.value.length) {
+    ElMessage.warning('请至少上传 1 张处置现场照片')
+    return
+  }
   submitting.value = true
   try {
-    await handleAlarmApi(handleAlarm.value.id, { operator: operator.value, note: handleNote.value.trim() })
+    await handleAlarmApi(handleAlarm.value.id, {
+      operator: operator.value,
+      note: handleNote.value.trim(),
+      photos: handlePhotos.value,
+    })
     ElMessage.success('处置完成')
     handleVisible.value = false
     await load()
@@ -251,7 +325,7 @@ onBeforeUnmount(stopTimer)
         <el-table-column label="操作" width="185" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
-            <el-button v-if="row.status === '待处置'" link type="warning" size="small" @click="confirmAlarm(row)">确认</el-button>
+            <el-button v-if="row.status === '待处置'" link type="warning" size="small" @click="openConfirm(row)">确认</el-button>
             <el-button v-if="row.status === '已确认'" link type="success" size="small" @click="openHandle(row)">处置</el-button>
             <el-button v-if="row.status === '已处置'" link type="info" size="small" @click="archiveAlarm(row)">归档</el-button>
           </template>
@@ -284,10 +358,18 @@ onBeforeUnmount(stopTimer)
           <el-timeline-item :timestamp="detailAlarm.time" type="danger" placement="top">告警产生（系统自动监测）</el-timeline-item>
           <el-timeline-item v-if="detailAlarm.confirmedAt" :timestamp="detailAlarm.confirmedAt" type="warning" placement="top">
             已确认 · {{ detailAlarm.confirmedBy }}
+            <div v-if="detailAlarm.confirmedPhotos?.length" class="flow-photos">
+              <el-image v-for="(p, i) in detailAlarm.confirmedPhotos" :key="'c'+i"
+                :src="p" :preview-src-list="detailAlarm.confirmedPhotos" fit="cover" />
+            </div>
           </el-timeline-item>
           <el-timeline-item v-if="detailAlarm.handledAt" :timestamp="detailAlarm.handledAt" type="success" placement="top">
             已处置 · {{ detailAlarm.handledBy }}<br />
             <span class="flow-note">{{ detailAlarm.handleNote }}</span>
+            <div v-if="detailAlarm.handlePhotos?.length" class="flow-photos">
+              <el-image v-for="(p, i) in detailAlarm.handlePhotos" :key="'h'+i"
+                :src="p" :preview-src-list="detailAlarm.handlePhotos" fit="cover" />
+            </div>
           </el-timeline-item>
           <el-timeline-item v-if="detailAlarm.archivedAt" :timestamp="detailAlarm.archivedAt" type="info" placement="top">
             已归档 · {{ detailAlarm.archivedBy }}
@@ -298,13 +380,48 @@ onBeforeUnmount(stopTimer)
         </el-timeline>
 
         <div class="drawer-actions">
-          <el-button v-if="detailAlarm.status === '待处置'" type="warning" @click="confirmAlarm(detailAlarm)">确认告警</el-button>
+          <el-button v-if="detailAlarm.status === '待处置'" type="warning" @click="openConfirm(detailAlarm)">确认告警</el-button>
           <el-button v-if="detailAlarm.status === '已确认'" type="success" @click="openHandle(detailAlarm)">处置告警</el-button>
           <el-button v-if="detailAlarm.status === '已处置'" type="info" @click="archiveAlarm(detailAlarm)">归档告警</el-button>
         </div>
       </template>
     </el-drawer>
 
+    <!-- 确认告警弹窗（可选上传到达现场照片） -->
+    <el-dialog v-model="confirmVisible" title="确认告警" width="460px">
+      <el-descriptions v-if="confirmAlarm" :column="1" size="small" class="dialog-desc">
+        <el-descriptions-item label="告警对象">{{ confirmAlarm.device }}</el-descriptions-item>
+        <el-descriptions-item label="告警类型">{{ confirmAlarm.type }}（{{ confirmAlarm.level }}）</el-descriptions-item>
+        <el-descriptions-item label="当前值 / 阈值">{{ confirmAlarm.value }} / {{ confirmAlarm.threshold }}</el-descriptions-item>
+      </el-descriptions>
+      <el-form label-width="120px">
+        <el-form-item label="到达现场照片">
+          <el-upload
+            list-type="picture-card"
+            :auto-upload="false"
+            :show-file-list="false"
+            :before-upload="beforeConfirmUpload"
+            :on-upload="onConfirmUpload"
+            accept="image/*"
+          >
+            <el-icon><Plus /></el-icon>
+          </el-upload>
+          <div class="photo-tip">可选，建议 1-3 张，点击后到达现场拍摄照片留痕</div>
+        </el-form-item>
+        <div v-if="confirmPhotos.length" class="photo-prev-row">
+          <div v-for="(p, i) in confirmPhotos" :key="i" class="photo-prev-item">
+            <el-image :src="p" fit="cover" />
+            <el-icon class="photo-del" @click="removeConfirmPhoto(i)"><Close /></el-icon>
+          </div>
+        </div>
+      </el-form>
+      <template #footer>
+        <el-button @click="confirmVisible = false">取消</el-button>
+        <el-button type="warning" :loading="submitting" @click="submitConfirm">确认告警</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 处置告警弹窗（必须上传处置完成照片） -->
     <el-dialog v-model="handleVisible" title="告警处置" width="520px">
       <el-descriptions v-if="handleAlarm" :column="1" size="small" class="dialog-desc">
         <el-descriptions-item label="告警对象">{{ handleAlarm.device }}</el-descriptions-item>
@@ -315,6 +432,25 @@ onBeforeUnmount(stopTimer)
         <el-form-item label="处置说明" required>
           <el-input v-model="handleNote" type="textarea" :rows="4" maxlength="120" show-word-limit placeholder="请填写处置措施与处理结果" />
         </el-form-item>
+        <el-form-item label="处置现场照片" required>
+          <el-upload
+            list-type="picture-card"
+            :auto-upload="false"
+            :show-file-list="false"
+            :before-upload="beforeHandleUpload"
+            :on-upload="onHandleUpload"
+            accept="image/*"
+          >
+            <el-icon><Plus /></el-icon>
+          </el-upload>
+          <div class="photo-tip">必传 1-3 张，记录处置现场的实物状态，留痕可追溯</div>
+        </el-form-item>
+        <div v-if="handlePhotos.length" class="photo-prev-row">
+          <div v-for="(p, i) in handlePhotos" :key="i" class="photo-prev-item">
+            <el-image :src="p" fit="cover" />
+            <el-icon class="photo-del" @click="removeHandlePhoto(i)"><Close /></el-icon>
+          </div>
+        </div>
       </el-form>
       <template #footer>
         <el-button @click="handleVisible = false">取消</el-button>
@@ -443,5 +579,62 @@ onBeforeUnmount(stopTimer)
 
 .dialog-desc {
   margin-bottom: 16px;
+}
+
+.flow-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.flow-photos .el-image {
+  width: 80px;
+  height: 80px;
+  border-radius: 4px;
+  border: 1px solid #e5e7eb;
+  cursor: zoom-in;
+}
+
+.photo-tip {
+  font-size: 12px;
+  color: #868e96;
+  margin-top: 6px;
+}
+.photo-prev-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.photo-prev-item {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+}
+.photo-prev-item .el-image {
+  width: 100%;
+  height: 100%;
+}
+.photo-del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  background: rgba(0,0,0,0.55);
+  color: #fff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 14px;
+  z-index: 2;
+}
+.photo-del:hover {
+  background: rgba(224, 49, 49, 0.9);
 }
 </style>

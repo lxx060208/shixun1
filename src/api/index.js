@@ -1,3 +1,6 @@
+// [SAMP-BACKEND] 远程后端开关：VITE_USE_REMOTE=1 时走真实 MySQL 后端
+import * as __remote from './remote.js'
+const __USE_REMOTE = import.meta.env.VITE_USE_REMOTE === '1'
 // 智慧农业综合管理平台「登录与个人中心」模块 - 数据接口层
 // 说明：实训尚未联调后端，接口以本地持久化「数据库」实现（见 ./db.js）并模拟网络延迟，
 // 数据增删改即时落盘，关闭后再次启动仍然保留。函数签名与返回结构按前后端「接口契约」设计，
@@ -335,6 +338,8 @@ export const CAPTCHA_ESCALATE_AT = 3
 const loginError = (message, extra = {}) => Object.assign(new Error(message), extra)
 
 export async function loginApi({ username, password }) {
+  if (__USE_REMOTE && __remote.loginApi) return __remote.loginApi(username, password);
+  if (__USE_REMOTE && __remote.loginApi) return __remote.loginApi(username, password);
   await delay(500)
   const user = users.find((u) => u.username === username)
   if (!user) {
@@ -393,6 +398,8 @@ export async function loginApi({ username, password }) {
 }
 
 export async function getUserInfoApi(id) {
+  if (__USE_REMOTE && __remote.getUserInfoApi) return __remote.getUserInfoApi(id);
+  if (__USE_REMOTE && __remote.getUserInfoApi) return __remote.getUserInfoApi(id);
   await delay()
   const user = users.find((u) => u.id === id)
   if (!user) throw new Error('用户不存在')
@@ -401,6 +408,8 @@ export async function getUserInfoApi(id) {
 }
 
 export async function resetPasswordApi({ username, phone, newPassword }) {
+  if (__USE_REMOTE && __remote.resetPasswordApi) return __remote.resetPasswordApi(username, phone, newPassword);
+  if (__USE_REMOTE && __remote.resetPasswordApi) return __remote.resetPasswordApi(username, phone, newPassword);
   await delay()
   const user = users.find((u) => u.username === username)
   if (!user) throw new Error('账号不存在')
@@ -418,6 +427,8 @@ export async function resetPasswordApi({ username, phone, newPassword }) {
 
 /* ------------------------- 个人中心 ------------------------- */
 export async function updateProfileApi(payload) {
+  if (__USE_REMOTE && __remote.updateProfileApi) return __remote.updateProfileApi(payload);
+  if (__USE_REMOTE && __remote.updateProfileApi) return __remote.updateProfileApi(payload);
   await delay()
   const user = users.find((u) => u.id === payload.id)
   if (user) {
@@ -429,6 +440,8 @@ export async function updateProfileApi(payload) {
 }
 
 export async function changePasswordApi({ id, oldPassword, newPassword }) {
+  if (__USE_REMOTE && __remote.changePasswordApi) return __remote.changePasswordApi(id, oldPassword, newPassword);
+  if (__USE_REMOTE && __remote.changePasswordApi) return __remote.changePasswordApi(id, oldPassword, newPassword);
   await delay()
   const user = users.find((u) => u.id === id)
   if (!user) throw new Error('用户不存在')
@@ -455,11 +468,15 @@ export async function changePasswordApi({ id, oldPassword, newPassword }) {
 }
 
 export async function getNotificationsApi() {
+  if (__USE_REMOTE && __remote.getNotificationsApi) return __remote.getNotificationsApi();
+  if (__USE_REMOTE && __remote.getNotificationsApi) return __remote.getNotificationsApi();
   await delay()
   return { ...notifications }
 }
 
 export async function updateNotificationsApi(payload) {
+  if (__USE_REMOTE && __remote.updateNotificationsApi) return __remote.updateNotificationsApi(payload);
+  if (__USE_REMOTE && __remote.updateNotificationsApi) return __remote.updateNotificationsApi(payload);
   await delay()
   Object.assign(notifications, payload)
   persist()
@@ -468,6 +485,8 @@ export async function updateNotificationsApi(payload) {
 
 /* ------------------------- 仪表盘 ------------------------- */
 export async function getDashboardApi() {
+  if (__USE_REMOTE && __remote.getDashboardApi) return __remote.getDashboardApi();
+  if (__USE_REMOTE && __remote.getDashboardApi) return __remote.getDashboardApi();
   await delay()
   return {
     stats: { ...dashboardStats },
@@ -479,11 +498,15 @@ export async function getDashboardApi() {
 
 /* ------------------------- 用户管理 ------------------------- */
 export async function getUserListApi() {
+  if (__USE_REMOTE && __remote.getUserListApi) return __remote.getUserListApi();
+  if (__USE_REMOTE && __remote.getUserListApi) return __remote.getUserListApi();
   await delay()
   return users.map((u) => stripPassword(u))
 }
 
 export async function saveUserApi(payload) {
+  if (__USE_REMOTE && __remote.saveUserApi) return __remote.saveUserApi(payload);
+  if (__USE_REMOTE && __remote.saveUserApi) return __remote.saveUserApi(payload);
   await delay()
   const { password, ...data } = payload
   const username = (data.username || '').trim()
@@ -525,6 +548,8 @@ export async function saveUserApi(payload) {
 }
 
 export async function deleteUserApi(id, currentUserId) {
+  if (__USE_REMOTE && __remote.deleteUserApi) return __remote.deleteUserApi(id, currentUserId);
+  if (__USE_REMOTE && __remote.deleteUserApi) return __remote.deleteUserApi(id, currentUserId);
   await delay()
   // 禁止删除当前登录账号，避免删除后会话失效且无法找回
   if (currentUserId && id === currentUserId) throw new Error('不能删除当前登录账号')
@@ -540,11 +565,15 @@ export async function deleteUserApi(id, currentUserId) {
 
 /* ------------------------- 角色管理 ------------------------- */
 export async function getRoleListApi() {
+  if (__USE_REMOTE && __remote.getRoleListApi) return __remote.getRoleListApi();
+  if (__USE_REMOTE && __remote.getRoleListApi) return __remote.getRoleListApi();
   await delay()
   return roles.map((r) => ({ ...r, userCount: users.filter((u) => u.roleCode === r.code).length }))
 }
 
 export async function saveRoleApi(payload) {
+  if (__USE_REMOTE && __remote.saveRoleApi) return __remote.saveRoleApi(payload);
+  if (__USE_REMOTE && __remote.saveRoleApi) return __remote.saveRoleApi(payload);
   await delay()
   if (payload.id) {
     const idx = roles.findIndex((r) => r.id === payload.id)
@@ -565,6 +594,8 @@ export async function saveRoleApi(payload) {
 }
 
 export async function deleteRoleApi(id) {
+  if (__USE_REMOTE && __remote.deleteRoleApi) return __remote.deleteRoleApi(id);
+  if (__USE_REMOTE && __remote.deleteRoleApi) return __remote.deleteRoleApi(id);
   await delay()
   const role = roles.find((r) => r.id === id)
   if (!role) throw new Error('角色不存在')
@@ -585,16 +616,22 @@ export async function deleteRoleApi(id) {
 
 /* ------------------------- 权限配置 ------------------------- */
 export async function getPermissionTreeApi() {
+  if (__USE_REMOTE && __remote.getPermissionTreeApi) return __remote.getPermissionTreeApi();
+  if (__USE_REMOTE && __remote.getPermissionTreeApi) return __remote.getPermissionTreeApi();
   await delay()
   return JSON.parse(JSON.stringify(permissionTree))
 }
 
 export async function getRolePermissionApi(roleCode) {
+  if (__USE_REMOTE && __remote.getRolePermissionApi) return __remote.getRolePermissionApi(roleCode);
+  if (__USE_REMOTE && __remote.getRolePermissionApi) return __remote.getRolePermissionApi(roleCode);
   await delay()
   return (rolePermissions[roleCode] || []).slice()
 }
 
 export async function saveRolePermissionApi(roleCode, checkedKeys) {
+  if (__USE_REMOTE && __remote.saveRolePermissionApi) return __remote.saveRolePermissionApi(roleCode, checkedKeys);
+  if (__USE_REMOTE && __remote.saveRolePermissionApi) return __remote.saveRolePermissionApi(roleCode, checkedKeys);
   await delay()
   rolePermissions[roleCode] = checkedKeys
   const roleName = roles.find((r) => r.code === roleCode)?.name || roleCode
@@ -606,11 +643,15 @@ export async function saveRolePermissionApi(roleCode, checkedKeys) {
 
 /* ------------------------- 租户管理 ------------------------- */
 export async function getTenantListApi() {
+  if (__USE_REMOTE && __remote.getTenantListApi) return __remote.getTenantListApi();
+  if (__USE_REMOTE && __remote.getTenantListApi) return __remote.getTenantListApi();
   await delay()
   return tenants.map((t) => ({ ...t }))
 }
 
 export async function saveTenantApi(payload) {
+  if (__USE_REMOTE && __remote.saveTenantApi) return __remote.saveTenantApi(payload);
+  if (__USE_REMOTE && __remote.saveTenantApi) return __remote.saveTenantApi(payload);
   await delay()
   const code = (payload.code || '').trim()
   if (!code) throw new Error('租户编码不能为空')
@@ -636,6 +677,8 @@ export async function saveTenantApi(payload) {
 }
 
 export async function deleteTenantApi(id) {
+  if (__USE_REMOTE && __remote.deleteTenantApi) return __remote.deleteTenantApi(id);
+  if (__USE_REMOTE && __remote.deleteTenantApi) return __remote.deleteTenantApi(id);
   await delay()
   const tenant = tenants.find((t) => t.id === id)
   if (!tenant) throw new Error('租户不存在')
@@ -686,11 +729,15 @@ export async function deleteTenantApi(id) {
 
 /* ------------------------- 日志审计 ------------------------- */
 export async function getLoginLogsApi() {
+  if (__USE_REMOTE && __remote.getLoginLogsApi) return __remote.getLoginLogsApi();
+  if (__USE_REMOTE && __remote.getLoginLogsApi) return __remote.getLoginLogsApi();
   await delay()
   return loginLogs.map((l) => ({ ...l }))
 }
 
 export async function getOperationLogsApi() {
+  if (__USE_REMOTE && __remote.getOperationLogsApi) return __remote.getOperationLogsApi();
+  if (__USE_REMOTE && __remote.getOperationLogsApi) return __remote.getOperationLogsApi();
   await delay()
   return operationLogs.map((l) => ({ ...l }))
 }
@@ -720,11 +767,15 @@ function backupFileName(d = new Date()) {
 }
 
 export async function getBackupListApi() {
+  if (__USE_REMOTE && __remote.getBackupListApi) return __remote.getBackupListApi();
+  if (__USE_REMOTE && __remote.getBackupListApi) return __remote.getBackupListApi();
   await delay()
   return readBackups().map(({ id, file, time, size }) => ({ id, file, time, size }))
 }
 
 export async function backupApi() {
+  if (__USE_REMOTE && __remote.backupApi) return __remote.backupApi();
+  if (__USE_REMOTE && __remote.backupApi) return __remote.backupApi();
   await delay(600)
   // 真实快照：把当前整库序列化成备份文件内容
   const snapshot = JSON.stringify(db)
@@ -752,6 +803,8 @@ export async function backupApi() {
 }
 
 export async function restoreApi(backupId) {
+  if (__USE_REMOTE && __remote.restoreApi) return __remote.restoreApi(backupId);
+  if (__USE_REMOTE && __remote.restoreApi) return __remote.restoreApi(backupId);
   await delay(600)
   const list = readBackups()
   if (!list.length) throw new Error('暂无可恢复的备份文件')
@@ -786,6 +839,8 @@ export async function restoreApi(backupId) {
 }
 
 export async function downloadBackupApi(backupId) {
+  if (__USE_REMOTE && __remote.downloadBackupApi) return __remote.downloadBackupApi(backupId);
+  if (__USE_REMOTE && __remote.downloadBackupApi) return __remote.downloadBackupApi(backupId);
   await delay()
   const target = readBackups().find((b) => b.id === backupId)
   if (!target) throw new Error('备份文件不存在或已被删除')
@@ -934,6 +989,8 @@ function genDeviceOrderNo() {
 }
 
 export async function getDeviceWorkOrdersApi(params = {}) {
+  if (__USE_REMOTE && __remote.getDeviceWorkOrdersApi) return __remote.getDeviceWorkOrdersApi(params);
+  if (__USE_REMOTE && __remote.getDeviceWorkOrdersApi) return __remote.getDeviceWorkOrdersApi(params);
   await delay()
   const access = deviceOrderAccess()
   const scoped = visibleDeviceOrders(access)
@@ -964,12 +1021,16 @@ export async function getDeviceWorkOrdersApi(params = {}) {
 }
 
 export async function getDeviceMaintainersApi() {
+  if (__USE_REMOTE && __remote.getDeviceMaintainersApi) return __remote.getDeviceMaintainersApi();
+  if (__USE_REMOTE && __remote.getDeviceMaintainersApi) return __remote.getDeviceMaintainersApi();
   await delay(120)
   return getDeviceMaintainers()
 }
 
 // 新建运维工单：仅系统管理员/农场管理者可创建，默认待派单
 export async function createDeviceWorkOrderApi(payload) {
+  if (__USE_REMOTE && __remote.createDeviceWorkOrderApi) return __remote.createDeviceWorkOrderApi(payload);
+  if (__USE_REMOTE && __remote.createDeviceWorkOrderApi) return __remote.createDeviceWorkOrderApi(payload);
   await delay()
   assertDeviceOrderManage('新建')
   const device = farmText(payload.device)
@@ -1005,6 +1066,8 @@ export async function createDeviceWorkOrderApi(payload) {
 
 // 派发工单：仅系统管理员/农场管理者可指派、调整负责人与截止时间
 export async function dispatchDeviceWorkOrderApi(id, payload) {
+  if (__USE_REMOTE && __remote.dispatchDeviceWorkOrderApi) return __remote.dispatchDeviceWorkOrderApi(id, payload);
+  if (__USE_REMOTE && __remote.dispatchDeviceWorkOrderApi) return __remote.dispatchDeviceWorkOrderApi(id, payload);
   await delay()
   assertDeviceOrderManage('派发')
   const order = findDeviceOrder(id)
@@ -1035,6 +1098,8 @@ export async function dispatchDeviceWorkOrderApi(id, payload) {
 
 // 开始执行：已派单 → 处理中；仅系统管理员或工单负责人可操作
 export async function startDeviceWorkOrderApi(id) {
+  if (__USE_REMOTE && __remote.startDeviceWorkOrderApi) return __remote.startDeviceWorkOrderApi(id);
+  if (__USE_REMOTE && __remote.startDeviceWorkOrderApi) return __remote.startDeviceWorkOrderApi(id);
   await delay()
   const order = findDeviceOrder(id)
   assertDeviceOrderExecutable(order)
@@ -1051,6 +1116,8 @@ export async function startDeviceWorkOrderApi(id) {
 
 // 执行登记：更新进度、登记本次使用的维修工具/耗材（自动出库），进度 100% 即完工
 export async function executeDeviceWorkOrderApi(id, payload) {
+  if (__USE_REMOTE && __remote.executeDeviceWorkOrderApi) return __remote.executeDeviceWorkOrderApi(id, payload);
+  if (__USE_REMOTE && __remote.executeDeviceWorkOrderApi) return __remote.executeDeviceWorkOrderApi(id, payload);
   await delay(400)
   const order = findDeviceOrder(id)
   assertDeviceOrderExecutable(order)
@@ -1099,6 +1166,8 @@ export async function executeDeviceWorkOrderApi(id, payload) {
 // 工具归还：工具类农资使用后归还入库，同一工具支持分次归还
 // 仅工单负责人、系统管理员与农场管理者可操作，且归还数量不能超过未归还数量
 export async function returnDeviceWorkOrderToolsApi(id, payload = {}) {
+  if (__USE_REMOTE && __remote.returnDeviceWorkOrderToolsApi) return __remote.returnDeviceWorkOrderToolsApi(id, payload);
+  if (__USE_REMOTE && __remote.returnDeviceWorkOrderToolsApi) return __remote.returnDeviceWorkOrderToolsApi(id, payload);
   await delay()
   const order = findDeviceOrder(id)
   const access = deviceOrderAccess()
@@ -1163,6 +1232,8 @@ export async function returnDeviceWorkOrderToolsApi(id, payload = {}) {
 
 /* ------------------------- 数据展示 ------------------------- */
 export async function getDataOverviewApi() {
+  if (__USE_REMOTE && __remote.getDataOverviewApi) return __remote.getDataOverviewApi();
+  if (__USE_REMOTE && __remote.getDataOverviewApi) return __remote.getDataOverviewApi();
   await delay()
   return {
     stats: { ...overviewStats },
@@ -1172,16 +1243,22 @@ export async function getDataOverviewApi() {
 }
 
 export async function getGisParksApi() {
+  if (__USE_REMOTE && __remote.getGisParksApi) return __remote.getGisParksApi();
+  if (__USE_REMOTE && __remote.getGisParksApi) return __remote.getGisParksApi();
   await delay()
   return JSON.parse(JSON.stringify(gisParks))
 }
 
 export async function getRealtimeMetricsApi() {
+  if (__USE_REMOTE && __remote.getRealtimeMetricsApi) return __remote.getRealtimeMetricsApi();
+  if (__USE_REMOTE && __remote.getRealtimeMetricsApi) return __remote.getRealtimeMetricsApi();
   await delay()
   return JSON.parse(JSON.stringify(realtimeMetrics))
 }
 
 export async function getWaterFertilizerApi() {
+  if (__USE_REMOTE && __remote.getWaterFertilizerApi) return __remote.getWaterFertilizerApi();
+  if (__USE_REMOTE && __remote.getWaterFertilizerApi) return __remote.getWaterFertilizerApi();
   await delay()
   return {
     monthly: { ...waterFertilizerMonthly },
@@ -1192,6 +1269,8 @@ export async function getWaterFertilizerApi() {
 }
 
 export async function getDeviceDashboardApi() {
+  if (__USE_REMOTE && __remote.getDeviceDashboardApi) return __remote.getDeviceDashboardApi();
+  if (__USE_REMOTE && __remote.getDeviceDashboardApi) return __remote.getDeviceDashboardApi();
   await delay()
   const access = deviceOrderAccess()
   const scoped = visibleDeviceOrders(access)
@@ -1207,6 +1286,8 @@ export async function getDeviceDashboardApi() {
 }
 
 export async function getAlarmFarmPanelApi() {
+  if (__USE_REMOTE && __remote.getAlarmFarmPanelApi) return __remote.getAlarmFarmPanelApi();
+  if (__USE_REMOTE && __remote.getAlarmFarmPanelApi) return __remote.getAlarmFarmPanelApi();
   await delay()
   return {
     stats: { ...alarmPanelStats },
@@ -1219,6 +1300,8 @@ export async function getAlarmFarmPanelApi() {
 
 /* ------------------------- 远程智能控制与水肥 ------------------------- */
 export async function getControlDevicesApi() {
+  if (__USE_REMOTE && __remote.getControlDevicesApi) return __remote.getControlDevicesApi();
+  if (__USE_REMOTE && __remote.getControlDevicesApi) return __remote.getControlDevicesApi();
   await delay()
   return {
     summary: { ...controlDeviceSummary },
@@ -1227,6 +1310,8 @@ export async function getControlDevicesApi() {
 }
 
 export async function controlDeviceApi(id, action) {
+  if (__USE_REMOTE && __remote.controlDeviceApi) return __remote.controlDeviceApi(id, action);
+  if (__USE_REMOTE && __remote.controlDeviceApi) return __remote.controlDeviceApi(id, action);
   await delay(500)
   const all = controlDeviceGroups.flatMap((g) => g.devices)
   const device = all.find((d) => d.id === id)
@@ -1237,6 +1322,8 @@ export async function controlDeviceApi(id, action) {
 }
 
 export async function getLinkageStrategiesApi() {
+  if (__USE_REMOTE && __remote.getLinkageStrategiesApi) return __remote.getLinkageStrategiesApi();
+  if (__USE_REMOTE && __remote.getLinkageStrategiesApi) return __remote.getLinkageStrategiesApi();
   await delay()
   return {
     strategies: JSON.parse(JSON.stringify(linkageStrategies)),
@@ -1245,6 +1332,8 @@ export async function getLinkageStrategiesApi() {
 }
 
 export async function toggleStrategyApi(id, enabled) {
+  if (__USE_REMOTE && __remote.toggleStrategyApi) return __remote.toggleStrategyApi(id, enabled);
+  if (__USE_REMOTE && __remote.toggleStrategyApi) return __remote.toggleStrategyApi(id, enabled);
   await delay()
   const s = linkageStrategies.find((i) => i.id === id)
   if (s) s.enabled = enabled
@@ -1253,6 +1342,8 @@ export async function toggleStrategyApi(id, enabled) {
 }
 
 export async function toggleSceneTemplateApi(id, enabled) {
+  if (__USE_REMOTE && __remote.toggleSceneTemplateApi) return __remote.toggleSceneTemplateApi(id, enabled);
+  if (__USE_REMOTE && __remote.toggleSceneTemplateApi) return __remote.toggleSceneTemplateApi(id, enabled);
   await delay()
   const t = sceneTemplates.find((i) => i.id === id)
   if (t) t.enabled = enabled
@@ -1261,6 +1352,8 @@ export async function toggleSceneTemplateApi(id, enabled) {
 }
 
 export async function saveStrategyApi(payload) {
+  if (__USE_REMOTE && __remote.saveStrategyApi) return __remote.saveStrategyApi(payload);
+  if (__USE_REMOTE && __remote.saveStrategyApi) return __remote.saveStrategyApi(payload);
   await delay()
   if (payload.id) {
     const idx = linkageStrategies.findIndex((s) => s.id === payload.id)
@@ -1275,6 +1368,8 @@ export async function saveStrategyApi(payload) {
 }
 
 export async function deleteStrategyApi(id) {
+  if (__USE_REMOTE && __remote.deleteStrategyApi) return __remote.deleteStrategyApi(id);
+  if (__USE_REMOTE && __remote.deleteStrategyApi) return __remote.deleteStrategyApi(id);
   await delay()
   const idx = linkageStrategies.findIndex((s) => s.id === id)
   if (idx > -1) linkageStrategies.splice(idx, 1)
@@ -1283,11 +1378,15 @@ export async function deleteStrategyApi(id) {
 }
 
 export async function getControlGroupsApi() {
+  if (__USE_REMOTE && __remote.getControlGroupsApi) return __remote.getControlGroupsApi();
+  if (__USE_REMOTE && __remote.getControlGroupsApi) return __remote.getControlGroupsApi();
   await delay()
   return JSON.parse(JSON.stringify(controlGroups))
 }
 
 export async function toggleGroupLockApi(id, locked) {
+  if (__USE_REMOTE && __remote.toggleGroupLockApi) return __remote.toggleGroupLockApi(id, locked);
+  if (__USE_REMOTE && __remote.toggleGroupLockApi) return __remote.toggleGroupLockApi(id, locked);
   await delay()
   const g = controlGroups.find((i) => i.id === id)
   if (g) g.locked = locked
@@ -1296,6 +1395,8 @@ export async function toggleGroupLockApi(id, locked) {
 }
 
 export async function groupControlApi(id, action) {
+  if (__USE_REMOTE && __remote.groupControlApi) return __remote.groupControlApi(id, action);
+  if (__USE_REMOTE && __remote.groupControlApi) return __remote.groupControlApi(id, action);
   await delay(600)
   const g = controlGroups.find((i) => i.id === id)
   if (!g) throw new Error('分组不存在')
@@ -1304,6 +1405,8 @@ export async function groupControlApi(id, action) {
 }
 
 export async function getFertilizerApi() {
+  if (__USE_REMOTE && __remote.getFertilizerApi) return __remote.getFertilizerApi();
+  if (__USE_REMOTE && __remote.getFertilizerApi) return __remote.getFertilizerApi();
   await delay()
   return {
     formulas: fertilizerFormulas.map((f) => ({ ...f })),
@@ -1312,6 +1415,8 @@ export async function getFertilizerApi() {
 }
 
 export async function saveFormulaApi(payload) {
+  if (__USE_REMOTE && __remote.saveFormulaApi) return __remote.saveFormulaApi(payload);
+  if (__USE_REMOTE && __remote.saveFormulaApi) return __remote.saveFormulaApi(payload);
   await delay()
   if (payload.id) {
     const idx = fertilizerFormulas.findIndex((f) => f.id === payload.id)
@@ -1326,6 +1431,8 @@ export async function saveFormulaApi(payload) {
 }
 
 export async function deleteFormulaApi(id) {
+  if (__USE_REMOTE && __remote.deleteFormulaApi) return __remote.deleteFormulaApi(id);
+  if (__USE_REMOTE && __remote.deleteFormulaApi) return __remote.deleteFormulaApi(id);
   await delay()
   const idx = fertilizerFormulas.findIndex((f) => f.id === id)
   if (idx > -1) fertilizerFormulas.splice(idx, 1)
@@ -1334,6 +1441,8 @@ export async function deleteFormulaApi(id) {
 }
 
 export async function applyFormulaApi(machineId, formulaName) {
+  if (__USE_REMOTE && __remote.applyFormulaApi) return __remote.applyFormulaApi(machineId, formulaName);
+  if (__USE_REMOTE && __remote.applyFormulaApi) return __remote.applyFormulaApi(machineId, formulaName);
   await delay(600)
   const m = fertilizerMachines.find((i) => i.id === machineId)
   if (!m) throw new Error('水肥一体机不存在')
@@ -1343,6 +1452,8 @@ export async function applyFormulaApi(machineId, formulaName) {
 }
 
 export async function toggleMachineApi(id, action) {
+  if (__USE_REMOTE && __remote.toggleMachineApi) return __remote.toggleMachineApi(id, action);
+  if (__USE_REMOTE && __remote.toggleMachineApi) return __remote.toggleMachineApi(id, action);
   await delay(500)
   const m = fertilizerMachines.find((i) => i.id === id)
   if (!m) throw new Error('水肥一体机不存在')
@@ -1353,11 +1464,15 @@ export async function toggleMachineApi(id, action) {
 }
 
 export async function getControlLogsApi() {
+  if (__USE_REMOTE && __remote.getControlLogsApi) return __remote.getControlLogsApi();
+  if (__USE_REMOTE && __remote.getControlLogsApi) return __remote.getControlLogsApi();
   await delay()
   return controlLogs.map((l) => ({ ...l }))
 }
 
 export async function getUtilityStatsApi() {
+  if (__USE_REMOTE && __remote.getUtilityStatsApi) return __remote.getUtilityStatsApi();
+  if (__USE_REMOTE && __remote.getUtilityStatsApi) return __remote.getUtilityStatsApi();
   await delay()
   return {
     summary: { ...utilitySummary },
@@ -1387,6 +1502,8 @@ const findAlarm = (id) => {
 }
 
 export async function getAlarmRealtimeApi() {
+  if (__USE_REMOTE && __remote.getAlarmRealtimeApi) return __remote.getAlarmRealtimeApi();
+  if (__USE_REMOTE && __remote.getAlarmRealtimeApi) return __remote.getAlarmRealtimeApi();
   await delay()
   const list = alarmRealtimeList
     .map((a) => ({ ...a }))
@@ -1410,31 +1527,40 @@ export async function getAlarmRealtimeApi() {
   }
 }
 
-export async function confirmAlarmApi(id, operator) {
+export async function confirmAlarmApi(id, operator, photos = []) {
+  if (__USE_REMOTE && __remote.confirmAlarmApi) return __remote.confirmAlarmApi(id, operator, photos);
+  if (__USE_REMOTE && __remote.confirmAlarmApi) return __remote.confirmAlarmApi(id, operator, photos);
   await delay(300)
   const alarm = findAlarm(id)
   if (alarm.status !== '待处置') throw new Error(`当前告警为「${alarm.status}」，无需重复确认`)
   alarm.status = '已确认'
   alarm.confirmedBy = operator || '系统管理员'
   alarm.confirmedAt = stampNow()
+  alarm.confirmedPhotos = photos && photos.length ? photos : []
   persistBiz()
   return { ...alarm }
 }
 
-export async function handleAlarmApi(id, { operator, note } = {}) {
+export async function handleAlarmApi(id, { operator, note, photos = [] } = {}) {
+  if (__USE_REMOTE && __remote.handleAlarmApi) return __remote.handleAlarmApi(id, { operator, note, photos });
+  if (__USE_REMOTE && __remote.handleAlarmApi) return __remote.handleAlarmApi(id, { operator, note, photos });
   await delay(400)
   const alarm = findAlarm(id)
   if (alarm.status !== '已确认') throw new Error(`当前告警为「${alarm.status}」，请先确认后再处置`)
   if (!note) throw new Error('请填写处置说明')
+  if (!photos || photos.length === 0) throw new Error('请上传处置现场照片（至少 1 张）')
   alarm.status = '已处置'
   alarm.handledBy = operator || '系统管理员'
   alarm.handledAt = stampNow()
   alarm.handleNote = note
+  alarm.handlePhotos = photos
   persistBiz()
   return { ...alarm }
 }
 
 export async function archiveAlarmApi(id, operator) {
+  if (__USE_REMOTE && __remote.archiveAlarmApi) return __remote.archiveAlarmApi(id, operator);
+  if (__USE_REMOTE && __remote.archiveAlarmApi) return __remote.archiveAlarmApi(id, operator);
   await delay(300)
   const alarm = findAlarm(id)
   if (alarm.status !== '已处置') throw new Error(`当前告警为「${alarm.status}」，仅已处置告警可归档`)
@@ -1446,6 +1572,8 @@ export async function archiveAlarmApi(id, operator) {
 }
 
 export async function getAlarmFlowApi() {
+  if (__USE_REMOTE && __remote.getAlarmFlowApi) return __remote.getAlarmFlowApi();
+  if (__USE_REMOTE && __remote.getAlarmFlowApi) return __remote.getAlarmFlowApi();
   await delay()
   const list = alarmRealtimeList
     .map((a) => ({ ...a }))
@@ -1517,11 +1645,15 @@ export async function getAlarmFlowApi() {
 }
 
 export async function getAlarmRulesApi() {
+  if (__USE_REMOTE && __remote.getAlarmRulesApi) return __remote.getAlarmRulesApi();
+  if (__USE_REMOTE && __remote.getAlarmRulesApi) return __remote.getAlarmRulesApi();
   await delay()
   return alarmRules.map((r) => ({ ...r, notify: r.notify.slice() }))
 }
 
 export async function saveAlarmRuleApi(payload) {
+  if (__USE_REMOTE && __remote.saveAlarmRuleApi) return __remote.saveAlarmRuleApi(payload);
+  if (__USE_REMOTE && __remote.saveAlarmRuleApi) return __remote.saveAlarmRuleApi(payload);
   await delay()
   if (payload.id) {
     const idx = alarmRules.findIndex((r) => r.id === payload.id)
@@ -1545,6 +1677,8 @@ export async function saveAlarmRuleApi(payload) {
 }
 
 export async function toggleAlarmRuleApi(id, enabled) {
+  if (__USE_REMOTE && __remote.toggleAlarmRuleApi) return __remote.toggleAlarmRuleApi(id, enabled);
+  if (__USE_REMOTE && __remote.toggleAlarmRuleApi) return __remote.toggleAlarmRuleApi(id, enabled);
   await delay(200)
   const rule = alarmRules.find((r) => r.id === id)
   if (!rule) throw new Error('告警规则不存在')
@@ -1554,6 +1688,8 @@ export async function toggleAlarmRuleApi(id, enabled) {
 }
 
 export async function deleteAlarmRuleApi(id) {
+  if (__USE_REMOTE && __remote.deleteAlarmRuleApi) return __remote.deleteAlarmRuleApi(id);
+  if (__USE_REMOTE && __remote.deleteAlarmRuleApi) return __remote.deleteAlarmRuleApi(id);
   await delay()
   const idx = alarmRules.findIndex((r) => r.id === id)
   if (idx > -1) alarmRules.splice(idx, 1)
@@ -1562,6 +1698,8 @@ export async function deleteAlarmRuleApi(id) {
 }
 
 export async function getAlarmHistoryApi(params = {}) {
+  if (__USE_REMOTE && __remote.getAlarmHistoryApi) return __remote.getAlarmHistoryApi(params);
+  if (__USE_REMOTE && __remote.getAlarmHistoryApi) return __remote.getAlarmHistoryApi(params);
   await delay()
   const { keyword = '', level = '', status = '', source = '', park = '', dateRange = [], page = 1, pageSize = 10 } = params
   const kw = keyword.trim()
@@ -1588,6 +1726,8 @@ export async function getAlarmHistoryApi(params = {}) {
 }
 
 export async function getAlarmStatisticsApi() {
+  if (__USE_REMOTE && __remote.getAlarmStatisticsApi) return __remote.getAlarmStatisticsApi();
+  if (__USE_REMOTE && __remote.getAlarmStatisticsApi) return __remote.getAlarmStatisticsApi();
   await delay()
   const sum = (arr) => arr.reduce((acc, n) => acc + n, 0)
   return {
@@ -1674,6 +1814,8 @@ const salesDateString = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 export async function getProductsApi(params = {}) {
+  if (__USE_REMOTE && __remote.getProductsApi) return __remote.getProductsApi(params);
+  if (__USE_REMOTE && __remote.getProductsApi) return __remote.getProductsApi(params);
   await delay()
   const { keyword = '', category = '', status = '', park = '', plotCode = '', page = 1, pageSize = 10 } = params
   const kw = keyword.trim()
@@ -1706,6 +1848,8 @@ export async function getProductsApi(params = {}) {
 
 // 农产品可关联的种植地块：带出作物、面积、负责人与当前种植计划，供产销对接选择
 export async function getProductPlotOptionsApi() {
+  if (__USE_REMOTE && __remote.getProductPlotOptionsApi) return __remote.getProductPlotOptionsApi();
+  if (__USE_REMOTE && __remote.getProductPlotOptionsApi) return __remote.getProductPlotOptionsApi();
   await delay(100)
   return farmPlots.map((plot) => {
     const plan = farmPlans
@@ -1726,6 +1870,8 @@ export async function getProductPlotOptionsApi() {
 }
 
 export async function saveProductApi(payload) {
+  if (__USE_REMOTE && __remote.saveProductApi) return __remote.saveProductApi(payload);
+  if (__USE_REMOTE && __remote.saveProductApi) return __remote.saveProductApi(payload);
   await delay()
   const { id, ...data } = payload
   const plot = data.plotCode ? findFarmPlotByCode(data.plotCode) : null
@@ -1758,6 +1904,8 @@ export async function saveProductApi(payload) {
 }
 
 export async function toggleProductStatusApi(id, status) {
+  if (__USE_REMOTE && __remote.toggleProductStatusApi) return __remote.toggleProductStatusApi(id, status);
+  if (__USE_REMOTE && __remote.toggleProductStatusApi) return __remote.toggleProductStatusApi(id, status);
   await delay(200)
   const product = findSalesProduct(id)
   if (!product) throw new Error('农产品不存在')
@@ -1768,6 +1916,8 @@ export async function toggleProductStatusApi(id, status) {
 }
 
 export async function deleteProductApi(id) {
+  if (__USE_REMOTE && __remote.deleteProductApi) return __remote.deleteProductApi(id);
+  if (__USE_REMOTE && __remote.deleteProductApi) return __remote.deleteProductApi(id);
   await delay()
   const idx = salesProducts.findIndex((p) => p.id === id)
   if (idx === -1) throw new Error('农产品不存在')
@@ -1780,6 +1930,8 @@ export async function deleteProductApi(id) {
 }
 
 export async function getOrdersApi(params = {}) {
+  if (__USE_REMOTE && __remote.getOrdersApi) return __remote.getOrdersApi(params);
+  if (__USE_REMOTE && __remote.getOrdersApi) return __remote.getOrdersApi(params);
   await delay()
   const { keyword = '', status = '', customerId = '', plotCode = '', dateRange = [], page = 1, pageSize = 10 } = params
   const kw = keyword.trim()
@@ -1816,6 +1968,8 @@ export async function getOrdersApi(params = {}) {
 }
 
 export async function createOrderApi(payload) {
+  if (__USE_REMOTE && __remote.createOrderApi) return __remote.createOrderApi(payload);
+  if (__USE_REMOTE && __remote.createOrderApi) return __remote.createOrderApi(payload);
   await delay(400)
   const product = findSalesProduct(payload.productId)
   if (!product) throw new Error('请选择农产品')
@@ -1864,6 +2018,8 @@ export async function createOrderApi(payload) {
 }
 
 export async function updateOrderStatusApi(id, status, payload = {}) {
+  if (__USE_REMOTE && __remote.updateOrderStatusApi) return __remote.updateOrderStatusApi(id, status, payload);
+  if (__USE_REMOTE && __remote.updateOrderStatusApi) return __remote.updateOrderStatusApi(id, status, payload);
   await delay(400)
   const order = salesOrders.find((o) => o.id === id)
   if (!order) throw new Error('订单不存在')
@@ -1921,10 +2077,14 @@ export async function updateOrderStatusApi(id, status, payload = {}) {
 }
 
 export async function shipOrderApi(orderId, payload) {
+  if (__USE_REMOTE && __remote.shipOrderApi) return __remote.shipOrderApi(orderId, payload);
+  if (__USE_REMOTE && __remote.shipOrderApi) return __remote.shipOrderApi(orderId, payload);
   return updateOrderStatusApi(orderId, '已发货', payload)
 }
 
 export async function getShipmentsApi(params = {}) {
+  if (__USE_REMOTE && __remote.getShipmentsApi) return __remote.getShipmentsApi(params);
+  if (__USE_REMOTE && __remote.getShipmentsApi) return __remote.getShipmentsApi(params);
   await delay()
   const { keyword = '', status = '', page = 1, pageSize = 10 } = params
   const kw = keyword.trim()
@@ -1964,6 +2124,8 @@ export async function getShipmentsApi(params = {}) {
 }
 
 export async function getCustomersApi(params = {}) {
+  if (__USE_REMOTE && __remote.getCustomersApi) return __remote.getCustomersApi(params);
+  if (__USE_REMOTE && __remote.getCustomersApi) return __remote.getCustomersApi(params);
   await delay()
   const { keyword = '', level = '', type = '', page = 1, pageSize = 10 } = params
   const kw = keyword.trim()
@@ -2008,6 +2170,8 @@ export async function getCustomersApi(params = {}) {
 }
 
 export async function getCustomerOrdersApi(customerId) {
+  if (__USE_REMOTE && __remote.getCustomerOrdersApi) return __remote.getCustomerOrdersApi(customerId);
+  if (__USE_REMOTE && __remote.getCustomerOrdersApi) return __remote.getCustomerOrdersApi(customerId);
   await delay()
   return salesOrders
     .filter((o) => o.customerId === customerId)
@@ -2016,6 +2180,8 @@ export async function getCustomerOrdersApi(customerId) {
 }
 
 export async function saveCustomerApi(payload) {
+  if (__USE_REMOTE && __remote.saveCustomerApi) return __remote.saveCustomerApi(payload);
+  if (__USE_REMOTE && __remote.saveCustomerApi) return __remote.saveCustomerApi(payload);
   await delay()
   const { id, ...data } = payload
   if (id) {
@@ -2040,6 +2206,8 @@ export async function saveCustomerApi(payload) {
 }
 
 export async function deleteCustomerApi(id) {
+  if (__USE_REMOTE && __remote.deleteCustomerApi) return __remote.deleteCustomerApi(id);
+  if (__USE_REMOTE && __remote.deleteCustomerApi) return __remote.deleteCustomerApi(id);
   await delay()
   const idx = salesCustomers.findIndex((c) => c.id === id)
   if (idx === -1) throw new Error('客户不存在')
@@ -2052,6 +2220,8 @@ export async function deleteCustomerApi(id) {
 }
 
 export async function getSalesStatsApi() {
+  if (__USE_REMOTE && __remote.getSalesStatsApi) return __remote.getSalesStatsApi();
+  if (__USE_REMOTE && __remote.getSalesStatsApi) return __remote.getSalesStatsApi();
   await delay()
   const paid = salesPaidOrders()
   const totalAmount = roundMoney(salesSum(paid, 'amount'))
@@ -2237,6 +2407,8 @@ function persistFarmPlots() {
 })()
 
 export async function getFarmPlotsApi(params = {}) {
+  if (__USE_REMOTE && __remote.getFarmPlotsApi) return __remote.getFarmPlotsApi(params);
+  if (__USE_REMOTE && __remote.getFarmPlotsApi) return __remote.getFarmPlotsApi(params);
   await delay()
   const { keyword = '', crop = '', page = 1, pageSize = 10 } = params
   const kw = farmText(keyword)
@@ -2262,6 +2434,8 @@ export async function getFarmPlotsApi(params = {}) {
 }
 
 export async function saveFarmPlotApi(payload) {
+  if (__USE_REMOTE && __remote.saveFarmPlotApi) return __remote.saveFarmPlotApi(payload);
+  if (__USE_REMOTE && __remote.saveFarmPlotApi) return __remote.saveFarmPlotApi(payload);
   await delay()
   const { id, ...data } = payload
   if (id) {
@@ -2295,6 +2469,8 @@ export async function saveFarmPlotApi(payload) {
 }
 
 export async function deleteFarmPlotApi(id) {
+  if (__USE_REMOTE && __remote.deleteFarmPlotApi) return __remote.deleteFarmPlotApi(id);
+  if (__USE_REMOTE && __remote.deleteFarmPlotApi) return __remote.deleteFarmPlotApi(id);
   await delay()
   const idx = farmPlots.findIndex((p) => p.id === Number(id))
   if (idx === -1) throw new Error('地块档案不存在')
@@ -2313,6 +2489,8 @@ export async function deleteFarmPlotApi(id) {
 }
 
 export async function getFarmPlansApi(params = {}) {
+  if (__USE_REMOTE && __remote.getFarmPlansApi) return __remote.getFarmPlansApi(params);
+  if (__USE_REMOTE && __remote.getFarmPlansApi) return __remote.getFarmPlansApi(params);
   await delay()
   const { keyword = '', operationType = '', page = 1, pageSize = 10 } = params
   const kw = farmText(keyword)
@@ -2419,6 +2597,8 @@ function syncOrderFromPlan(plan) {
 }
 
 export async function saveFarmPlanApi(payload) {
+  if (__USE_REMOTE && __remote.saveFarmPlanApi) return __remote.saveFarmPlanApi(payload);
+  if (__USE_REMOTE && __remote.saveFarmPlanApi) return __remote.saveFarmPlanApi(payload);
   await delay()
   const { id, ...data } = payload
   if (id) {
@@ -2445,6 +2625,8 @@ export async function saveFarmPlanApi(payload) {
 }
 
 export async function deleteFarmPlanApi(id) {
+  if (__USE_REMOTE && __remote.deleteFarmPlanApi) return __remote.deleteFarmPlanApi(id);
+  if (__USE_REMOTE && __remote.deleteFarmPlanApi) return __remote.deleteFarmPlanApi(id);
   await delay()
   const idx = farmPlans.findIndex((p) => p.id === Number(id))
   if (idx === -1) throw new Error('种植计划不存在')
@@ -2465,6 +2647,8 @@ export async function deleteFarmPlanApi(id) {
 }
 
 export async function getFarmOrdersApi(params = {}) {
+  if (__USE_REMOTE && __remote.getFarmOrdersApi) return __remote.getFarmOrdersApi(params);
+  if (__USE_REMOTE && __remote.getFarmOrdersApi) return __remote.getFarmOrdersApi(params);
   await delay()
   const { keyword = '', status = '', page = 1, pageSize = 10 } = params
   const kw = farmText(keyword)
@@ -2485,6 +2669,8 @@ export async function getFarmOrdersApi(params = {}) {
 }
 
 export async function createFarmOrderApi(payload) {
+  if (__USE_REMOTE && __remote.createFarmOrderApi) return __remote.createFarmOrderApi(payload);
+  if (__USE_REMOTE && __remote.createFarmOrderApi) return __remote.createFarmOrderApi(payload);
   await delay(400)
   assertOrderAdmin()
   const orderNo = farmText(payload.orderNo)
@@ -2512,6 +2698,8 @@ export async function createFarmOrderApi(payload) {
 }
 
 export async function assignFarmOrderApi(id, assigneeId) {
+  if (__USE_REMOTE && __remote.assignFarmOrderApi) return __remote.assignFarmOrderApi(id, assigneeId);
+  if (__USE_REMOTE && __remote.assignFarmOrderApi) return __remote.assignFarmOrderApi(id, assigneeId);
   await delay(300)
   assertOrderAdmin()
   const order = findFarmOrder(id)
@@ -2541,6 +2729,8 @@ export async function assignFarmOrderApi(id, assigneeId) {
 }
 
 export async function updateFarmOrderStatusApi(id, status) {
+  if (__USE_REMOTE && __remote.updateFarmOrderStatusApi) return __remote.updateFarmOrderStatusApi(id, status);
+  if (__USE_REMOTE && __remote.updateFarmOrderStatusApi) return __remote.updateFarmOrderStatusApi(id, status);
   await delay(300)
   assertOrderAdmin()
   const order = findFarmOrder(id)
@@ -2556,6 +2746,8 @@ export async function updateFarmOrderStatusApi(id, status) {
 }
 
 export async function deleteFarmOrderApi(id) {
+  if (__USE_REMOTE && __remote.deleteFarmOrderApi) return __remote.deleteFarmOrderApi(id);
+  if (__USE_REMOTE && __remote.deleteFarmOrderApi) return __remote.deleteFarmOrderApi(id);
   await delay()
   assertOrderAdmin()
   const idx = farmWorkOrders.findIndex((o) => o.id === Number(id))
@@ -2590,6 +2782,8 @@ function assertOrderAdmin() {
 }
 
 export async function getMessagesApi() {
+  if (__USE_REMOTE && __remote.getMessagesApi) return __remote.getMessagesApi();
+  if (__USE_REMOTE && __remote.getMessagesApi) return __remote.getMessagesApi();
   await delay(200)
   const name = currentUserName()
   const list = farmWorkMessages
@@ -2600,6 +2794,8 @@ export async function getMessagesApi() {
 }
 
 export async function markMessagesReadApi(ids) {
+  if (__USE_REMOTE && __remote.markMessagesReadApi) return __remote.markMessagesReadApi(ids);
+  if (__USE_REMOTE && __remote.markMessagesReadApi) return __remote.markMessagesReadApi(ids);
   await delay(150)
   const name = currentUserName()
   farmWorkMessages.forEach((m) => {
@@ -2611,6 +2807,8 @@ export async function markMessagesReadApi(ids) {
 
 // 当前登录账号被指派的农事工单：农事台账「我的工单」展示，含工单状态与打卡情况
 export async function getMyFarmOrdersApi(params = {}) {
+  if (__USE_REMOTE && __remote.getMyFarmOrdersApi) return __remote.getMyFarmOrdersApi(params);
+  if (__USE_REMOTE && __remote.getMyFarmOrdersApi) return __remote.getMyFarmOrdersApi(params);
   await delay()
   const { keyword = '', status = '', page = 1, pageSize = 10 } = params
   const name = currentUserName()
@@ -2644,6 +2842,8 @@ export async function getMyFarmOrdersApi(params = {}) {
 }
 
 export async function getFarmRecordsApi(params = {}) {
+  if (__USE_REMOTE && __remote.getFarmRecordsApi) return __remote.getFarmRecordsApi(params);
+  if (__USE_REMOTE && __remote.getFarmRecordsApi) return __remote.getFarmRecordsApi(params);
   await delay()
   const { keyword = '', page = 1, pageSize = 10 } = params
   const kw = farmText(keyword)
@@ -2673,6 +2873,8 @@ export async function getFarmRecordsApi(params = {}) {
 }
 
 export async function saveFarmRecordApi(payload) {
+  if (__USE_REMOTE && __remote.saveFarmRecordApi) return __remote.saveFarmRecordApi(payload);
+  if (__USE_REMOTE && __remote.saveFarmRecordApi) return __remote.saveFarmRecordApi(payload);
   await delay()
   const { id, ...data } = payload
   const images = (data.images || []).slice()
@@ -2721,6 +2923,8 @@ export async function saveFarmRecordApi(payload) {
 }
 
 export async function deleteFarmRecordApi(id) {
+  if (__USE_REMOTE && __remote.deleteFarmRecordApi) return __remote.deleteFarmRecordApi(id);
+  if (__USE_REMOTE && __remote.deleteFarmRecordApi) return __remote.deleteFarmRecordApi(id);
   await delay()
   // 打卡台账记录仅系统管理员可删除，避免工作人员误删他人记录
   if (currentUser().roleCode !== 'admin') {
@@ -2746,6 +2950,8 @@ export async function deleteFarmRecordApi(id) {
 }
 
 export async function getFarmMaterialsApi(params = {}) {
+  if (__USE_REMOTE && __remote.getFarmMaterialsApi) return __remote.getFarmMaterialsApi(params);
+  if (__USE_REMOTE && __remote.getFarmMaterialsApi) return __remote.getFarmMaterialsApi(params);
   await delay()
   const { keyword = '', category = '', status = '', location = '', page = 1, pageSize = 10 } = params
   const kw = farmText(keyword)
@@ -2788,6 +2994,8 @@ export async function getFarmMaterialsApi(params = {}) {
 }
 
 export async function saveFarmMaterialApi(payload) {
+  if (__USE_REMOTE && __remote.saveFarmMaterialApi) return __remote.saveFarmMaterialApi(payload);
+  if (__USE_REMOTE && __remote.saveFarmMaterialApi) return __remote.saveFarmMaterialApi(payload);
   await delay()
   const { id, ...data } = payload
   if (id) {
@@ -2817,6 +3025,8 @@ export async function saveFarmMaterialApi(payload) {
 }
 
 export async function deleteFarmMaterialApi(id) {
+  if (__USE_REMOTE && __remote.deleteFarmMaterialApi) return __remote.deleteFarmMaterialApi(id);
+  if (__USE_REMOTE && __remote.deleteFarmMaterialApi) return __remote.deleteFarmMaterialApi(id);
   await delay()
   const idx = farmMaterials.findIndex((m) => m.id === Number(id))
   if (idx === -1) throw new Error('农资不存在')
@@ -2843,6 +3053,8 @@ export async function deleteFarmMaterialApi(id) {
 }
 
 export async function adjustFarmStockApi(id, { type, quantity } = {}) {
+  if (__USE_REMOTE && __remote.adjustFarmStockApi) return __remote.adjustFarmStockApi(id, { type, quantity });
+  if (__USE_REMOTE && __remote.adjustFarmStockApi) return __remote.adjustFarmStockApi(id, { type, quantity });
   await delay(300)
   const material = findFarmMaterial(id)
   if (!material) throw new Error('农资不存在')
@@ -2864,6 +3076,8 @@ export async function adjustFarmStockApi(id, { type, quantity } = {}) {
 }
 
 export async function getFarmPurchasesApi(params = {}) {
+  if (__USE_REMOTE && __remote.getFarmPurchasesApi) return __remote.getFarmPurchasesApi(params);
+  if (__USE_REMOTE && __remote.getFarmPurchasesApi) return __remote.getFarmPurchasesApi(params);
   await delay()
   const { keyword = '', page = 1, pageSize = 10 } = params
   const kw = farmText(keyword)
@@ -2887,6 +3101,8 @@ export async function getFarmPurchasesApi(params = {}) {
 }
 
 export async function saveFarmPurchaseApi(payload) {
+  if (__USE_REMOTE && __remote.saveFarmPurchaseApi) return __remote.saveFarmPurchaseApi(payload);
+  if (__USE_REMOTE && __remote.saveFarmPurchaseApi) return __remote.saveFarmPurchaseApi(payload);
   await delay()
   const { id, ...data } = payload
   const quantity = Number(data.quantity) || 0
@@ -2948,6 +3164,8 @@ export async function saveFarmPurchaseApi(payload) {
 }
 
 export async function deleteFarmPurchaseApi(id) {
+  if (__USE_REMOTE && __remote.deleteFarmPurchaseApi) return __remote.deleteFarmPurchaseApi(id);
+  if (__USE_REMOTE && __remote.deleteFarmPurchaseApi) return __remote.deleteFarmPurchaseApi(id);
   await delay()
   const idx = farmPurchases.findIndex((p) => p.id === Number(id))
   if (idx === -1) throw new Error('采购记录不存在')
@@ -2968,6 +3186,8 @@ export async function deleteFarmPurchaseApi(id) {
 }
 
 export async function getFarmHarvestApi(params = {}) {
+  if (__USE_REMOTE && __remote.getFarmHarvestApi) return __remote.getFarmHarvestApi(params);
+  if (__USE_REMOTE && __remote.getFarmHarvestApi) return __remote.getFarmHarvestApi(params);
   await delay()
   const { keyword = '', crop = '', page = 1, pageSize = 10 } = params
   const kw = farmText(keyword)
@@ -3001,6 +3221,8 @@ export async function getFarmHarvestApi(params = {}) {
 }
 
 export async function saveFarmHarvestApi(payload) {
+  if (__USE_REMOTE && __remote.saveFarmHarvestApi) return __remote.saveFarmHarvestApi(payload);
+  if (__USE_REMOTE && __remote.saveFarmHarvestApi) return __remote.saveFarmHarvestApi(payload);
   await delay()
   const { id, ...data } = payload
   if (id) {
@@ -3031,6 +3253,8 @@ export async function saveFarmHarvestApi(payload) {
 }
 
 export async function deleteFarmHarvestApi(id) {
+  if (__USE_REMOTE && __remote.deleteFarmHarvestApi) return __remote.deleteFarmHarvestApi(id);
+  if (__USE_REMOTE && __remote.deleteFarmHarvestApi) return __remote.deleteFarmHarvestApi(id);
   await delay()
   const idx = farmHarvest.findIndex((h) => h.id === Number(id))
   if (idx === -1) throw new Error('采收批次不存在')
@@ -3064,6 +3288,8 @@ const decorateArticle = (article) => {
 }
 
 export async function getKnowledgeOverviewApi() {
+  if (__USE_REMOTE && __remote.getKnowledgeOverviewApi) return __remote.getKnowledgeOverviewApi();
+  if (__USE_REMOTE && __remote.getKnowledgeOverviewApi) return __remote.getKnowledgeOverviewApi();
   await delay()
   const published = knowledgeArticles.filter((a) => a.status === '已发布')
   const experts = knowledgeExperts.filter((e) => e.status === '已入驻').map(decorateExpert)
@@ -3099,6 +3325,8 @@ export async function getKnowledgeOverviewApi() {
 }
 
 export async function getKnowledgeExpertsApi(params = {}) {
+  if (__USE_REMOTE && __remote.getKnowledgeExpertsApi) return __remote.getKnowledgeExpertsApi(params);
+  if (__USE_REMOTE && __remote.getKnowledgeExpertsApi) return __remote.getKnowledgeExpertsApi(params);
   await delay()
   const { keyword = '', field = '', status = '', page = 1, pageSize = 10 } = params
   const kw = keyword.trim()
@@ -3125,6 +3353,8 @@ export async function getKnowledgeExpertsApi(params = {}) {
 }
 
 export async function saveKnowledgeExpertApi(payload) {
+  if (__USE_REMOTE && __remote.saveKnowledgeExpertApi) return __remote.saveKnowledgeExpertApi(payload);
+  if (__USE_REMOTE && __remote.saveKnowledgeExpertApi) return __remote.saveKnowledgeExpertApi(payload);
   await delay()
   const { id, ...data } = payload
   if (id) {
@@ -3151,6 +3381,8 @@ export async function saveKnowledgeExpertApi(payload) {
 }
 
 export async function auditKnowledgeExpertApi(id, action) {
+  if (__USE_REMOTE && __remote.auditKnowledgeExpertApi) return __remote.auditKnowledgeExpertApi(id, action);
+  if (__USE_REMOTE && __remote.auditKnowledgeExpertApi) return __remote.auditKnowledgeExpertApi(id, action);
   await delay()
   const expert = findKnowledgeExpert(id)
   if (!expert) throw new Error('专家不存在')
@@ -3167,6 +3399,8 @@ export async function auditKnowledgeExpertApi(id, action) {
 }
 
 export async function deleteKnowledgeExpertApi(id) {
+  if (__USE_REMOTE && __remote.deleteKnowledgeExpertApi) return __remote.deleteKnowledgeExpertApi(id);
+  if (__USE_REMOTE && __remote.deleteKnowledgeExpertApi) return __remote.deleteKnowledgeExpertApi(id);
   await delay()
   const idx = knowledgeExperts.findIndex((e) => e.id === id)
   if (idx === -1) throw new Error('专家不存在')
@@ -3179,6 +3413,8 @@ export async function deleteKnowledgeExpertApi(id) {
 }
 
 export async function getKnowledgeArticlesApi(params = {}) {
+  if (__USE_REMOTE && __remote.getKnowledgeArticlesApi) return __remote.getKnowledgeArticlesApi(params);
+  if (__USE_REMOTE && __remote.getKnowledgeArticlesApi) return __remote.getKnowledgeArticlesApi(params);
   await delay()
   const { keyword = '', category = '', status = '', page = 1, pageSize = 10 } = params
   const kw = keyword.trim()
@@ -3209,6 +3445,8 @@ export async function getKnowledgeArticlesApi(params = {}) {
 }
 
 export async function saveKnowledgeArticleApi(payload) {
+  if (__USE_REMOTE && __remote.saveKnowledgeArticleApi) return __remote.saveKnowledgeArticleApi(payload);
+  if (__USE_REMOTE && __remote.saveKnowledgeArticleApi) return __remote.saveKnowledgeArticleApi(payload);
   await delay()
   const { id, ...data } = payload
   if (id) {
@@ -3236,6 +3474,8 @@ export async function saveKnowledgeArticleApi(payload) {
 }
 
 export async function auditKnowledgeArticleApi(id, action, remark = '') {
+  if (__USE_REMOTE && __remote.auditKnowledgeArticleApi) return __remote.auditKnowledgeArticleApi(id, action, remark);
+  if (__USE_REMOTE && __remote.auditKnowledgeArticleApi) return __remote.auditKnowledgeArticleApi(id, action, remark);
   await delay()
   const article = knowledgeArticles.find((a) => a.id === id)
   if (!article) throw new Error('知识条目不存在')
@@ -3254,6 +3494,8 @@ export async function auditKnowledgeArticleApi(id, action, remark = '') {
 }
 
 export async function deleteKnowledgeArticleApi(id) {
+  if (__USE_REMOTE && __remote.deleteKnowledgeArticleApi) return __remote.deleteKnowledgeArticleApi(id);
+  if (__USE_REMOTE && __remote.deleteKnowledgeArticleApi) return __remote.deleteKnowledgeArticleApi(id);
   await delay()
   const idx = knowledgeArticles.findIndex((a) => a.id === id)
   if (idx === -1) throw new Error('知识条目不存在')
@@ -3263,6 +3505,8 @@ export async function deleteKnowledgeArticleApi(id) {
 }
 
 export async function getKnowledgeCategoriesApi() {
+  if (__USE_REMOTE && __remote.getKnowledgeCategoriesApi) return __remote.getKnowledgeCategoriesApi();
+  if (__USE_REMOTE && __remote.getKnowledgeCategoriesApi) return __remote.getKnowledgeCategoriesApi();
   await delay()
   return knowledgeCategories.map((c) => ({
     ...c,
@@ -3271,6 +3515,8 @@ export async function getKnowledgeCategoriesApi() {
 }
 
 export async function saveKnowledgeCategoryApi(payload) {
+  if (__USE_REMOTE && __remote.saveKnowledgeCategoryApi) return __remote.saveKnowledgeCategoryApi(payload);
+  if (__USE_REMOTE && __remote.saveKnowledgeCategoryApi) return __remote.saveKnowledgeCategoryApi(payload);
   await delay()
   const name = (payload.name || '').trim()
   if (!name) throw new Error('请输入分类名称')
@@ -3303,6 +3549,8 @@ export async function saveKnowledgeCategoryApi(payload) {
 }
 
 export async function deleteKnowledgeCategoryApi(id) {
+  if (__USE_REMOTE && __remote.deleteKnowledgeCategoryApi) return __remote.deleteKnowledgeCategoryApi(id);
+  if (__USE_REMOTE && __remote.deleteKnowledgeCategoryApi) return __remote.deleteKnowledgeCategoryApi(id);
   await delay()
   const idx = knowledgeCategories.findIndex((c) => c.id === id)
   if (idx === -1) throw new Error('分类不存在')
@@ -3317,6 +3565,8 @@ export async function deleteKnowledgeCategoryApi(id) {
 }
 
 export async function getPestsApi(params = {}) {
+  if (__USE_REMOTE && __remote.getPestsApi) return __remote.getPestsApi(params);
+  if (__USE_REMOTE && __remote.getPestsApi) return __remote.getPestsApi(params);
   await delay()
   const { keyword = '', type = '', crop = '', severity = '', page = 1, pageSize = 8 } = params
   const kw = keyword.trim()
@@ -3346,6 +3596,8 @@ export async function getPestsApi(params = {}) {
 }
 
 export async function getPestPlansApi(params = {}) {
+  if (__USE_REMOTE && __remote.getPestPlansApi) return __remote.getPestPlansApi(params);
+  if (__USE_REMOTE && __remote.getPestPlansApi) return __remote.getPestPlansApi(params);
   await delay()
   const { keyword = '', type = '', page = 1, pageSize = 10 } = params
   const kw = keyword.trim()

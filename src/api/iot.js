@@ -1,3 +1,6 @@
+// [SAMP-BACKEND] 远程后端开关：VITE_USE_REMOTE=1 时走真实 MySQL 后端
+import * as __remote from './remote.js'
+const __USE_REMOTE = import.meta.env.VITE_USE_REMOTE === '1'
 // 物联网环境监测 - 数据层（模拟传感器数据 + 设备配置持久化）
 
 const DEVICE_KEY = 'samp_iot_devices_v1'
@@ -170,6 +173,8 @@ function clearOverviewCache() {
 }
 
 export async function getOverviewApi(park = 'all') {
+  if (__USE_REMOTE && __remote.getOverviewApi) return __remote.getOverviewApi(park);
+  if (__USE_REMOTE && __remote.getOverviewApi) return __remote.getOverviewApi(park);
   const key = park || 'all'
   if (overviewCache.has(key)) return overviewCache.get(key)
 
@@ -210,6 +215,8 @@ export async function getOverviewApi(park = 'all') {
 }
 
 export async function getWeatherApi() {
+  if (__USE_REMOTE && __remote.getWeatherApi) return __remote.getWeatherApi();
+  if (__USE_REMOTE && __remote.getWeatherApi) return __remote.getWeatherApi();
   return {
     metrics: weatherMetrics,
     labels: timeLabels(24),
@@ -263,6 +270,8 @@ function soilTrend(range = '24h') {
 }
 
 export async function getSoilApi(range = '24h') {
+  if (__USE_REMOTE && __remote.getSoilApi) return __remote.getSoilApi(range);
+  if (__USE_REMOTE && __remote.getSoilApi) return __remote.getSoilApi(range);
   const trend = soilTrend(range)
   return {
     metrics: soilMetrics,
@@ -286,6 +295,8 @@ export async function getSoilApi(range = '24h') {
 }
 
 export async function getSoilTrendApi(range = '24h') {
+  if (__USE_REMOTE && __remote.getSoilTrendApi) return __remote.getSoilTrendApi(range);
+  if (__USE_REMOTE && __remote.getSoilTrendApi) return __remote.getSoilTrendApi(range);
   return soilTrend(range)
 }
 
@@ -315,6 +326,8 @@ let waterPointsCache = null
 const waterCache = new Map()
 
 export async function getWaterPointsApi() {
+  if (__USE_REMOTE && __remote.getWaterPointsApi) return __remote.getWaterPointsApi();
+  if (__USE_REMOTE && __remote.getWaterPointsApi) return __remote.getWaterPointsApi();
   if (!waterPointsCache) {
     waterPointsCache = waterPoints.map((p) => ({
       id: p.id,
@@ -328,6 +341,8 @@ export async function getWaterPointsApi() {
 }
 
 export async function getWaterApi(pointId = 'P1') {
+  if (__USE_REMOTE && __remote.getWaterApi) return __remote.getWaterApi(pointId);
+  if (__USE_REMOTE && __remote.getWaterApi) return __remote.getWaterApi(pointId);
   const key = pointId || 'P1'
   if (waterCache.has(key)) return waterCache.get(key)
 
@@ -353,6 +368,8 @@ export async function getWaterApi(pointId = 'P1') {
 }
 
 export async function getVideoApi() {
+  if (__USE_REMOTE && __remote.getVideoApi) return __remote.getVideoApi();
+  if (__USE_REMOTE && __remote.getVideoApi) return __remote.getVideoApi();
   return {
     channels: [
       { id: 'C1', name: '1号温室·全景', location: '东区', status: 'online', cover: '' },
@@ -366,12 +383,16 @@ export async function getVideoApi() {
 }
 
 export async function getDevicesApi() {
+  if (__USE_REMOTE && __remote.getDevicesApi) return __remote.getDevicesApi();
+  if (__USE_REMOTE && __remote.getDevicesApi) return __remote.getDevicesApi();
   return devices
 }
 
 const TYPE_NAMES = { air: '空气', soil: '土壤', water: '水质', weather: '气象', camera: '视频' }
 
 export async function saveDeviceApi(data) {
+  if (__USE_REMOTE && __remote.saveDeviceApi) return __remote.saveDeviceApi(data);
+  if (__USE_REMOTE && __remote.saveDeviceApi) return __remote.saveDeviceApi(data);
   const typeName = TYPE_NAMES[data.type] || data.typeName || '空气'
   if (data.id) {
     const idx = devices.findIndex((d) => d.id === data.id)
@@ -392,6 +413,8 @@ export async function saveDeviceApi(data) {
 }
 
 export async function deleteDeviceApi(id) {
+  if (__USE_REMOTE && __remote.deleteDeviceApi) return __remote.deleteDeviceApi(id);
+  if (__USE_REMOTE && __remote.deleteDeviceApi) return __remote.deleteDeviceApi(id);
   devices = devices.filter((d) => d.id !== id)
   persistDevices()
   clearOverviewCache()
@@ -399,6 +422,8 @@ export async function deleteDeviceApi(id) {
 }
 
 export async function toggleDeviceApi(id) {
+  if (__USE_REMOTE && __remote.toggleDeviceApi) return __remote.toggleDeviceApi(id);
+  if (__USE_REMOTE && __remote.toggleDeviceApi) return __remote.toggleDeviceApi(id);
   const d = devices.find((x) => x.id === id)
   if (d) d.status = d.status === 'online' ? 'offline' : 'online'
   persistDevices()
@@ -408,6 +433,8 @@ export async function toggleDeviceApi(id) {
 
 // 分页历史数据查询
 export async function getHistoryApi({ type = 'all', keyword = '', page = 1, pageSize = 10 } = {}) {
+  if (__USE_REMOTE && __remote.getHistoryApi) return __remote.getHistoryApi(type);
+  if (__USE_REMOTE && __remote.getHistoryApi) return __remote.getHistoryApi(type);
   const typeMap = { air: 'airMetrics', soil: 'soilMetrics', water: 'waterMetrics', weather: 'weatherMetrics' }
   if (!typeMap[type]) {
     // 全部类型：合并生成

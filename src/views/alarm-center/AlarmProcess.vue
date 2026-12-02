@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, Close } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { getAlarmFlowApi, confirmAlarmApi, handleAlarmApi, archiveAlarmApi } from '@/api'
 
@@ -12,9 +13,16 @@ const stats = ref({})
 const filterStatus = ref('全部')
 const selectedId = ref('')
 
+// 确认告警弹窗 + 照片（可选）
+const confirmVisible = ref(false)
+const confirmPhotos = ref([])   // base64 数组，最多 3 张
+const confirmSubmitting = ref(false)
+
+// 处置告警弹窗 + 照片（必传）
 const handleVisible = ref(false)
 const handleAlarm = ref(null)
 const handleNote = ref('')
+const handlePhotos = ref([])   // base64 数组，至少 1 张，最多 3 张
 const submitting = ref(false)
 
 const statusOptions = ['全部', '待处置', '已确认', '已处置', '已归档']
@@ -60,6 +68,67 @@ function selectAlarm(row) {
   selectedId.value = row.id
 }
 
+// ---- 图片压缩：最长边 800px、JPEG 0.75 质量，超过 800KB 触发压缩 ----
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = reject
+    reader.onload = () => {
+      const img = new Image()
+      img.onerror = reject
+      img.onload = () => {
+        const MAX_EDGE = 800
+        const MAX_SIZE = 800 * 1024
+        let { width, height } = img
+        const needsResize = width > MAX_EDGE || height > MAX_EDGE
+        const needsReEncode = file.size > MAX_SIZE || file.type !== 'image/jpeg'
+        if (!needsResize && !needsReEncode) {
+          resolve(reader.result)
+          return
+        }
+        if (width > height && width > MAX_EDGE) {
+          height = Math.round((height * MAX_EDGE) / width)
+          width = MAX_EDGE
+        } else if (height > MAX_EDGE) {
+          width = Math.round((width * MAX_EDGE) / height)
+          height = MAX_EDGE
+        }
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext('2d')
+        ctx.drawImage(img, 0, 0, width, height)
+        resolve(canvas.toDataURL('image/jpeg', 0.75))
+      }
+      img.src = reader.result
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
+async function handlePhotoChange(file, list, setter, max = 3) {
+  if (!file || list.length >= max) return
+  try {
+    const base64 = await compressImage(file.raw || file)
+    setter([...list, base64])
+  } catch (e) {
+    ElMessage.error('图片处理失败，请重试')
+  }
+  return false   // 阻止 el-upload 自带的 HTTP 上传
+}
+
+function removePhoto(list, setter, idx) {
+  setter(list.filter((_, i) => i !== idx))
+}
+
+function previewPhoto(url) {
+  // 轻量全屏预览
+  const img = new Image()
+  img.src = url
+  const w = window.open('', '_blank')
+  w.document.write('<title>图片预览</title><body style="margin:0;background:#000;display:flex;align-items:center;justify-content:center;"><img src="' + url + '" style="max-width:100%;max-height:100vh;"/></body>')
+}
+
 async function load() {
   try {
     const res = await getAlarmFlowApi()
@@ -74,25 +143,34 @@ async function load() {
   }
 }
 
-async function confirmAlarm() {
+function openConfirm() {
+  confirmPhotos.value = []
+  confirmVisible.value = true
+}
+
+async function submitConfirm() {
+  if (confirmPhotos.value.length > 3) {
+    ElMessage.warning('最多上传 3 张照片')
+    return
+  }
   const alarm = selected.value
-  await ElMessageBox.confirm(`确认告警「${alarm.device} · ${alarm.type}」？`, '确认告警', {
-    confirmButtonText: '确认',
-    cancelButtonText: '取消',
-    type: 'warning',
-  })
+  confirmSubmitting.value = true
   try {
-    await confirmAlarmApi(alarm.id, operator.value)
+    await confirmAlarmApi(alarm.id, operator.value, confirmPhotos.value)
     ElMessage.success('告警已确认')
+    confirmVisible.value = false
     await load()
   } catch (e) {
     ElMessage.error(e.message || '确认失败')
+  } finally {
+    confirmSubmitting.value = false
   }
 }
 
 function openHandle() {
   handleAlarm.value = selected.value
   handleNote.value = ''
+  handlePhotos.value = []
   handleVisible.value = true
 }
 
@@ -101,9 +179,21 @@ async function submitHandle() {
     ElMessage.warning('请填写处置说明')
     return
   }
+  if (!handlePhotos.value.length) {
+    ElMessage.warning('请上传至少 1 张处置现场照片')
+    return
+  }
+  if (handlePhotos.value.length > 3) {
+    ElMessage.warning('最多上传 3 张照片')
+    return
+  }
   submitting.value = true
   try {
-    await handleAlarmApi(handleAlarm.value.id, { operator: operator.value, note: handleNote.value.trim() })
+    await handleAlarmApi(handleAlarm.value.id, {
+      operator: operator.value,
+      note: handleNote.value.trim(),
+      photos: handlePhotos.value,
+    })
     ElMessage.success('处置完成')
     handleVisible.value = false
     await load()
@@ -212,7 +302,7 @@ onMounted(load)
               <el-descriptions-item label="告警描述" :span="2">{{ selected.desc }}</el-descriptions-item>
             </el-descriptions>
             <div class="flow-actions">
-              <el-button v-if="selected.status === '待处置'" type="warning" @click="confirmAlarm">确认告警</el-button>
+              <el-button v-if="selected.status === '待处置'" type="warning" @click="openConfirm">确认告警</el-button>
               <el-button v-if="selected.status === '已确认'" type="success" @click="openHandle">处置告警</el-button>
               <el-button v-if="selected.status === '已处置'" type="info" @click="archiveAlarm">归档告警</el-button>
               <el-button v-if="selected.status === '已归档'" type="primary" plain disabled>流程已闭环</el-button>
@@ -259,15 +349,94 @@ onMounted(load)
       </el-table>
     </el-card>
 
-    <el-dialog v-model="handleVisible" title="告警处置" width="520px">
+    <!-- 确认告警弹窗（含可选照片上传） -->
+    <el-dialog v-model="confirmVisible" title="确认告警" width="480px">
+      <el-alert
+        v-if="selected"
+        :title="`确认告警「${selected.device} · ${selected.type}」？`"
+        type="warning"
+        :closable="false"
+        show-icon
+        style="margin-bottom: 14px"
+      />
+      <el-form label-width="96px">
+        <el-form-item label="确认照片">
+          <el-upload
+            v-for="(p, i) in confirmPhotos"
+            :key="'confirm-' + i"
+            class="photo-preview"
+            :auto-upload="false"
+            :show-file-list="false"
+          >
+            <div class="photo-box">
+              <img :src="p" class="photo-img" @click="previewPhoto(p)" />
+              <span class="photo-remove" @click="removePhoto(confirmPhotos, confirmPhotos.value = confirmPhotos, i)">
+                <el-icon><Close /></el-icon>
+              </span>
+            </div>
+          </el-upload>
+          <el-upload
+            v-if="confirmPhotos.length < 3"
+            class="photo-add"
+            :auto-upload="false"
+            :show-file-list="false"
+            accept="image/*"
+            :before-upload="(file) => handlePhotoChange(file, confirmPhotos, (v) => (confirmPhotos = v), 3)"
+          >
+            <div class="photo-add-btn">
+              <el-icon :size="24"><Plus /></el-icon>
+              <span>上传照片</span>
+            </div>
+          </el-upload>
+          <div class="photo-tip">可选，最多 3 张 · 点击缩略图可全屏预览</div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="confirmVisible = false">取消</el-button>
+        <el-button type="warning" :loading="confirmSubmitting" @click="submitConfirm">确认告警</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 处置告警弹窗（含必传照片上传） -->
+    <el-dialog v-model="handleVisible" title="告警处置" width="560px">
       <el-descriptions v-if="handleAlarm" :column="1" size="small" class="dialog-desc">
         <el-descriptions-item label="告警对象">{{ handleAlarm.device }}</el-descriptions-item>
         <el-descriptions-item label="告警类型">{{ handleAlarm.type }}（{{ handleAlarm.level }}）</el-descriptions-item>
         <el-descriptions-item label="当前值 / 阈值">{{ handleAlarm.value }} / {{ handleAlarm.threshold }}</el-descriptions-item>
       </el-descriptions>
-      <el-form label-width="90px">
+      <el-form label-width="96px">
         <el-form-item label="处置说明" required>
           <el-input v-model="handleNote" type="textarea" :rows="4" maxlength="120" show-word-limit placeholder="请填写处置措施与处理结果" />
+        </el-form-item>
+        <el-form-item label="现场照片" required>
+          <el-upload
+            v-for="(p, i) in handlePhotos"
+            :key="'handle-' + i"
+            class="photo-preview"
+            :auto-upload="false"
+            :show-file-list="false"
+          >
+            <div class="photo-box">
+              <img :src="p" class="photo-img" @click="previewPhoto(p)" />
+              <span class="photo-remove" @click="removePhoto(handlePhotos, handlePhotos = handlePhotos, i)">
+                <el-icon><Close /></el-icon>
+              </span>
+            </div>
+          </el-upload>
+          <el-upload
+            v-if="handlePhotos.length < 3"
+            class="photo-add"
+            :auto-upload="false"
+            :show-file-list="false"
+            accept="image/*"
+            :before-upload="(file) => handlePhotoChange(file, handlePhotos, (v) => (handlePhotos = v), 3)"
+          >
+            <div class="photo-add-btn">
+              <el-icon :size="24"><Plus /></el-icon>
+              <span>上传照片</span>
+            </div>
+          </el-upload>
+          <div class="photo-tip">必传，至少 1 张 · 最多 3 张</div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -388,5 +557,74 @@ onMounted(load)
 
 .dialog-desc {
   margin-bottom: 16px;
+}
+
+/* 照片上传样式 */
+.photo-preview,
+.photo-add {
+  display: inline-block;
+  margin-right: 8px;
+  margin-bottom: 8px;
+}
+
+.photo-box {
+  width: 88px;
+  height: 88px;
+  border: 1px dashed #d0d7de;
+  border-radius: 6px;
+  overflow: hidden;
+  position: relative;
+  cursor: pointer;
+  background: #f6f8fa;
+}
+
+.photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 12px;
+}
+
+.photo-add-btn {
+  width: 88px;
+  height: 88px;
+  border: 1px dashed #d0d7de;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #868e96;
+  font-size: 12px;
+  background: #fafbfc;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.photo-add-btn:hover {
+  border-color: #1c7ed6;
+  color: #1c7ed6;
+}
+
+.photo-tip {
+  font-size: 12px;
+  color: #868e96;
+  line-height: 1.5;
 }
 </style>
