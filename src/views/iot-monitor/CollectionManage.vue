@@ -3,8 +3,11 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getDevicesApi, saveDeviceApi, deleteDeviceApi, toggleDeviceApi, getHistoryApi } from '@/api/iot'
+import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
+const auth = useAuthStore()
+const canManageDevices = computed(() => ['admin', 'manager'].includes(auth.userInfo?.roleCode))
 
 const loading = ref(true)
 const devices = ref([])
@@ -41,8 +44,16 @@ const pageSize = 10
 const disabledMap = { online: 'offline', offline: 'online' }
 
 const filteredDevices = computed(() =>
-  onlyOffline.value ? devices.value.filter((d) => d.status === 'offline') : devices.value
+  onlyOffline.value ? devices.value.filter((d) => d.status !== 'online') : devices.value
 )
+
+function statusLabel(status) {
+  return { online: '在线', offline: '掉线', fault: '故障', maintenance: '维修中' }[status] || '未知'
+}
+
+function statusType(status) {
+  return { online: 'success', offline: 'info', fault: 'danger', maintenance: 'warning' }[status] || 'info'
+}
 
 async function loadDevices() {
   devices.value = await getDevicesApi()
@@ -129,7 +140,7 @@ onMounted(() => {
         <h3 class="page-title">采集管理与历史查询</h3>
         <p class="page-subtitle">传感器注册 · 采集频率配置 · 掉线检测 · 分页历史数据</p>
       </div>
-      <el-button type="primary" :icon="'Plus'" @click="openAdd">新增传感器</el-button>
+      <el-button v-if="canManageDevices" type="primary" :icon="'Plus'" @click="openAdd">新增传感器</el-button>
     </div>
 
     <!-- 设备管理 -->
@@ -137,7 +148,7 @@ onMounted(() => {
       <template #header>
         <div class="card-head">
           <span class="panel-title">传感器设备</span>
-          <el-switch v-model="onlyOffline" active-text="仅看掉线" style="--el-switch-on-color: #e11d48" />
+          <el-switch v-model="onlyOffline" active-text="仅看异常" style="--el-switch-on-color: #e11d48" />
         </div>
       </template>
       <el-table :data="filteredDevices" size="small" stripe>
@@ -159,19 +170,28 @@ onMounted(() => {
           <template #default="{ row }">
             <span class="status-cell">
               <i class="status-dot" :class="row.status === 'online' ? 'is-on' : 'is-off'" />
-              <el-tag :type="row.status === 'online' ? 'success' : 'danger'" size="small" effect="light">
-                {{ row.status === 'online' ? '在线' : '掉线' }}
+              <el-tag :type="statusType(row.status)" size="small" effect="light">
+                {{ statusLabel(row.status) }}
               </el-tag>
             </span>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-            <el-button link :type="row.status === 'online' ? 'warning' : 'success'" size="small" @click="handleToggle(row)">
-              {{ disabledMap[row.status] === 'offline' ? '标记掉线' : '恢复在线' }}
-            </el-button>
-            <el-button link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <template v-if="canManageDevices">
+              <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button
+                v-if="['online', 'offline'].includes(row.status)"
+                link
+                :type="row.status === 'online' ? 'warning' : 'success'"
+                size="small"
+                @click="handleToggle(row)"
+              >
+                {{ disabledMap[row.status] === 'offline' ? '标记掉线' : '恢复在线' }}
+              </el-button>
+              <el-button link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            </template>
+            <span v-else class="text-muted">只读</span>
           </template>
         </el-table-column>
       </el-table>

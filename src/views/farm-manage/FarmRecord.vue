@@ -109,9 +109,12 @@ const form = reactive({
   taskType: '',
   worker: '',
   workHours: 1,
+  harvestQty: 0,
   materials: '',
   remark: '',
 })
+
+const isHarvestTask = computed(() => form.taskType === '采收')
 
 const rules = {
   orderNo: [{ required: true, message: '请输入工单编号', trigger: 'blur' }],
@@ -184,6 +187,7 @@ function punchFromOrder(row) {
     plot: row.plot,
     taskType: row.taskType,
     worker: row.assignee || myName.value,
+    harvestQty: 0,
   })
   ElMessage.success('已带入工单信息，请补充工时与现场照片后提交')
   punchRef.value?.$el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -233,6 +237,7 @@ function resetForm() {
     // 工作人员执行人固定为本人，避免替他人打卡
     worker: isAdmin.value ? '' : myName.value,
     workHours: 1,
+    harvestQty: 0,
     materials: '',
     remark: '',
   })
@@ -320,6 +325,7 @@ function openEdit(row) {
     taskType: row.taskType,
     worker: row.worker,
     workHours: row.workHours,
+    harvestQty: Number(row.harvestQty) || 0,
     materials: row.materials,
     remark: row.remark || '',
   })
@@ -484,6 +490,12 @@ onBeforeUnmount(() => {
               <el-input-number v-model="form.workHours" :min="0.5" :step="0.5" :precision="1" style="width: 100%" />
             </el-form-item>
           </el-col>
+          <el-col v-if="isHarvestTask" :xs="24" :sm="12" :md="6">
+            <el-form-item label="采收总量(kg)">
+              <el-input-number v-model="form.harvestQty" :min="0.1" :step="0.1" :precision="1" style="width: 100%" />
+              <div class="upload-tip">提交后自动生成未分级采收批次并增加匹配商品库存</div>
+            </el-form-item>
+          </el-col>
           <el-col :xs="24" :sm="24" :md="18">
             <el-form-item label="备注">
               <el-input v-model="form.remark" type="textarea" :rows="2" maxlength="200" show-word-limit placeholder="描述农事执行结果，如：完成 2 亩追肥，作物长势正常，未发现病虫害" />
@@ -564,6 +576,9 @@ onBeforeUnmount(() => {
           </template>
         </el-table-column>
         <el-table-column prop="plot" label="地块" min-width="150" show-overflow-tooltip />
+        <el-table-column label="采收总量(kg)" width="120" align="right">
+          <template #default="{ row }">{{ row.taskType === '采收' ? (Number(row.harvestQty) || 0) : '—' }}</template>
+        </el-table-column>
         <el-table-column label="任务类型" width="90" align="center">
           <template #default="{ row }"><el-tag :type="taskType2(row.taskType)" size="small" effect="dark">{{ row.taskType }}</el-tag></template>
         </el-table-column>

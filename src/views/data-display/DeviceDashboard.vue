@@ -10,6 +10,8 @@ import {
   startDeviceWorkOrderApi,
   executeDeviceWorkOrderApi,
   returnDeviceWorkOrderToolsApi,
+  reportDeviceFaultApi,
+  saveDeviceMaintenanceToolsApi,
   getFarmMaterialsApi,
 } from '@/api'
 
@@ -41,6 +43,7 @@ const filters = reactive({ keyword: '', status: '', type: '', assignee: '' })
 const onlineChartRef = ref(null)
 const faultChartRef = ref(null)
 const typeChartRef = ref(null)
+const deviceOptions = ref([])
 let charts = []
 let pageData = null
 
@@ -60,6 +63,18 @@ function statusType(s) {
 
 function priorityType(p) {
   return { 高: 'danger', 中: 'warning', 低: 'info' }[p] || 'info'
+}
+
+function deviceStatus(deviceCode, deviceName) {
+  const device = deviceOptions.value.find((item) =>
+    String(item.id) === String(deviceCode) || item.name === deviceName,
+  )
+  const labels = { online: '在线', offline: '掉线', fault: '故障', maintenance: '维修中' }
+  return labels[device?.status] || '未知'
+}
+
+function deviceStatusType(status) {
+  return { 在线: 'success', 掉线: 'info', 故障: 'danger', 维修中: 'warning' }[status] || 'info'
 }
 
 function typeTag(t) {
@@ -183,6 +198,12 @@ async function loadOrders() {
   }
 }
 
+async function loadDashboard() {
+  pageData = await getDeviceDashboardApi()
+  deviceOptions.value = pageData.devices || []
+  buildStatCards()
+}
+
 function resetFilters() {
   Object.assign(filters, { keyword: '', status: '', type: '', assignee: '' })
   loadOrders()
@@ -235,6 +256,76 @@ async function submitCreate() {
     ElMessage.error(e.message || '创建失败')
   } finally {
     creating.value = false
+  }
+}
+
+/* ------------------------- 故障上报 ------------------------- */
+const reportVisible = ref(false)
+const reporting = ref(false)
+const reportRef = ref()
+const reportForm = reactive({ deviceCode: '', priority: '中', description: '' })
+const reportRules = {
+  deviceCode: [{ required: true, message: '请选择故障设备', trigger: 'change' }],
+  description: [{ required: true, message: '请填写故障现象', trigger: 'blur' }],
+}
+
+function openFaultReport() {
+  Object.assign(reportForm, { deviceCode: '', priority: '中', description: '' })
+  reportVisible.value = true
+}
+
+async function submitFaultReport() {
+  const valid = await reportRef.value.validate().catch(() => false)
+  if (!valid) return
+  reporting.value = true
+  try {
+    const order = await reportDeviceFaultApi({ ...reportForm })
+    reportVisible.value = false
+    ElMessage.success(`故障已上报，工单 ${order.id} 已通知管理人员`)
+    await Promise.all([loadOrders(), loadDashboard()])
+  } catch (e) {
+    ElMessage.error(e.message || '故障上报失败')
+  } finally {
+    reporting.value = false
+  }
+}
+
+/* ------------------------- 固定维修工具配置 ------------------------- */
+const toolsVisible = ref(false)
+const savingTools = ref(false)
+const toolsForm = reactive({ deviceId: '', tools: [] })
+const fixedToolOptions = computed(() => materialOptions.value.filter((item) => item.category === '工具'))
+
+function openToolsConfig() {
+  const device = deviceOptions.value.find((item) => String(item.id) === String(toolsForm.deviceId))
+    || deviceOptions.value[0]
+  Object.assign(toolsForm, {
+    deviceId: device ? String(device.id) : '',
+    tools: device && Array.isArray(device.maintenanceTools) ? device.maintenanceTools.slice() : [],
+  })
+  toolsVisible.value = true
+}
+
+function selectToolsDevice(id) {
+  const device = deviceOptions.value.find((item) => String(item.id) === String(id))
+  toolsForm.tools = device && Array.isArray(device.maintenanceTools) ? device.maintenanceTools.slice() : []
+}
+
+async function submitToolsConfig() {
+  if (!toolsForm.deviceId) {
+    ElMessage.warning('请选择设备')
+    return
+  }
+  savingTools.value = true
+  try {
+    await saveDeviceMaintenanceToolsApi(toolsForm.deviceId, toolsForm.tools)
+    toolsVisible.value = false
+    ElMessage.success('设备固定维修工具已保存')
+    await Promise.all([loadDashboard(), loadOrders()])
+  } catch (e) {
+    ElMessage.error(e.message || '保存工具配置失败')
+  } finally {
+    savingTools.value = false
   }
 }
 
@@ -302,7 +393,6 @@ const executeVisible = ref(false)
 const executing = ref(false)
 const executeOrder = ref(null)
 const executeForm = reactive({ progress: 10, remark: '', consumed: [] })
-const executeCategory = ref('工具')
 const materialOptions = ref([])
 const materialMap = computed(() => {
   const map = {}
@@ -311,12 +401,14 @@ const materialMap = computed(() => {
   })
   return map
 })
-const materialCategories = computed(() => [...new Set(materialOptions.value.map((m) => m.category).filter(Boolean))])
+const allowedMaterials = computed(() => {
+  const names = executeOrder.value?.fixedTools || []
+  return materialOptions.value.filter((item) => names.includes(item.name))
+})
 // 维修工具/耗材按分类分组，默认只看「工具」一类
 const materialGroups = computed(() => {
   const groups = new Map()
-  materialOptions.value.forEach((m) => {
-    if (executeCategory.value && m.category !== executeCategory.value) return
+  allowedMaterials.value.forEach((m) => {
     if (!groups.has(m.category)) groups.set(m.category, [])
     groups.get(m.category).push(m)
   })
@@ -361,7 +453,6 @@ function openExecute(row) {
   executeForm.progress = Math.max(Number(row.progress) || 0, 20)
   executeForm.remark = ''
   executeForm.consumed = [{ material: '', quantity: 1 }]
-  executeCategory.value = '工具'
   executeVisible.value = true
 }
 
@@ -386,6 +477,7 @@ async function submitExecute() {
     executeVisible.value = false
     ElMessage.success(order.status === '已完成' ? '工单已完工，消耗工具已出库，请及时归还工具' : `进度已更新至 ${order.progress}%`)
     await loadOrders()
+    await loadDashboard()
     // 刷新库存，避免再次登记时显示旧库存
     loadMaterialOptions()
   } catch (e) {
@@ -527,6 +619,7 @@ onMounted(async () => {
   maintainers.value = res.maintainers
   applyPermissions(res.permissions)
   pageData = page
+  deviceOptions.value = page.devices || []
   buildStatCards()
   loading.value = false
   initOnlineChart()
@@ -597,6 +690,13 @@ onBeforeUnmount(() => {
             <el-button circle @click="loadOrders">
               <el-icon><Refresh /></el-icon>
             </el-button>
+            <el-button type="warning" plain @click="openFaultReport">
+              <el-icon><WarningFilled /></el-icon>
+              <span>上报故障</span>
+            </el-button>
+            <el-button v-if="access.canDispatch" type="success" plain @click="openToolsConfig">
+              固定维修工具
+            </el-button>
             <el-button v-if="access.canCreate" type="primary" @click="openCreate">
               <el-icon><Plus /></el-icon>
               <span>新建工单</span>
@@ -608,7 +708,7 @@ onBeforeUnmount(() => {
       <div v-if="!access.canViewAll || access.readOnly" class="scope-tip">
         <el-icon><InfoFilled /></el-icon>
         <span v-if="!access.canViewAll">
-          当前为{{ access.roleName }}视角，仅显示指派给{{ access.userName }}的工单，可执行本人工单但不可派发。
+          当前为{{ access.roleName }}视角，仅显示本人负责或本人上报的工单，工单操作按角色授权。
         </span>
         <span v-else>
           当前为{{ access.roleName }}视角，仅可查看工单与处理记录，无新建、派发与执行权限。
@@ -645,7 +745,7 @@ onBeforeUnmount(() => {
         :data="workOrders"
         stripe
         :row-class-name="rowClass"
-        :empty-text="access.canViewAll ? '暂无运维工单' : '暂无指派给本人的运维工单'"
+        :empty-text="access.canViewAll ? '暂无运维工单' : '暂无与本人相关的设备工单'"
       >
         <el-table-column label="工单编号" width="170">
           <template #default="{ row }">
@@ -658,6 +758,13 @@ onBeforeUnmount(() => {
               <span class="device-name">{{ row.device }}</span>
               <span class="device-sub">{{ row.park }} · {{ row.location }}</span>
             </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="设备状态" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag :type="deviceStatusType(deviceStatus(row.deviceCode, row.device))" size="small" effect="plain">
+              {{ deviceStatus(row.deviceCode, row.device) }}
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="工单类型" width="105">
@@ -743,6 +850,57 @@ onBeforeUnmount(() => {
         </el-table-column>
       </el-table>
     </el-card>
+
+    <!-- 故障上报 -->
+    <el-dialog v-model="reportVisible" title="上报设备故障" width="560px" destroy-on-close>
+      <el-form ref="reportRef" :model="reportForm" :rules="reportRules" label-width="96px">
+        <el-form-item label="故障设备" prop="deviceCode">
+          <el-select v-model="reportForm.deviceCode" filterable placeholder="请选择设备" style="width: 100%">
+            <el-option
+              v-for="device in deviceOptions"
+              :key="device.id"
+              :label="`${device.name} · ${device.location || '未设置位置'}`"
+              :value="String(device.id)"
+              :disabled="device.status === 'fault' || device.status === 'maintenance'"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="紧急程度">
+          <el-select v-model="reportForm.priority" style="width: 100%">
+            <el-option v-for="item in priorityOptions" :key="item" :label="item" :value="item" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="故障现象" prop="description">
+          <el-input v-model="reportForm.description" type="textarea" :rows="4" maxlength="500" show-word-limit placeholder="描述发现时间、异常现象及已采取的措施" />
+        </el-form-item>
+        <div class="scope-tip">提交后将自动生成待派单维修工单，并通知系统管理员和农场管理者。</div>
+      </el-form>
+      <template #footer>
+        <el-button @click="reportVisible = false">取消</el-button>
+        <el-button type="primary" :loading="reporting" @click="submitFaultReport">提交报修</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 固定维修工具配置 -->
+    <el-dialog v-model="toolsVisible" title="配置设备固定维修工具" width="560px" destroy-on-close>
+      <el-form label-width="100px">
+        <el-form-item label="设备">
+          <el-select v-model="toolsForm.deviceId" filterable style="width: 100%" @change="selectToolsDevice">
+            <el-option v-for="device in deviceOptions" :key="device.id" :label="device.name" :value="String(device.id)" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="固定工具">
+          <el-select v-model="toolsForm.tools" multiple filterable placeholder="选择维修该设备允许领用的工具" style="width: 100%">
+            <el-option v-for="item in fixedToolOptions" :key="item.id" :label="`${item.name}（库存 ${item.stock}${item.unit}）`" :value="item.name" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <div class="scope-tip">维修执行时只可领用这里配置的工具；领用会扣减库存，归还后回补。</div>
+      <template #footer>
+        <el-button @click="toolsVisible = false">取消</el-button>
+        <el-button type="primary" :loading="savingTools" @click="submitToolsConfig">保存配置</el-button>
+      </template>
+    </el-dialog>
 
     <!-- 新建工单 -->
     <el-dialog v-model="createVisible" title="新建运维工单" width="620px" destroy-on-close>
@@ -875,13 +1033,16 @@ onBeforeUnmount(() => {
         </el-form-item>
         <el-form-item label="领用工具">
           <div class="consume-head">
-            <el-select v-model="executeCategory" size="small" style="width: 130px">
-              <el-option label="全部物资" value="" />
-              <el-option v-for="c in materialCategories" :key="c" :label="c" :value="c" />
-            </el-select>
-            <el-button size="small" type="primary" plain @click="addConsumption">添加一行</el-button>
-            <span class="consume-tip">维修工具/耗材取自农资库存，提交后自动出库；工具用后可在详情中归还</span>
+            <el-button size="small" type="primary" plain :disabled="!allowedMaterials.length" @click="addConsumption">添加一行</el-button>
+            <span class="consume-tip">仅可领用该设备配置的固定维修工具；提交后自动出库，维修完成后归还回库。</span>
           </div>
+          <el-alert
+            v-if="!allowedMaterials.length"
+            title="该设备尚未配置固定维修工具，请联系管理员配置后再领用工具。"
+            type="warning"
+            :closable="false"
+            show-icon
+          />
           <div v-for="(row, i) in executeForm.consumed" :key="i" class="consume-row">
             <el-select v-model="row.material" filterable placeholder="选择工具/物资" class="consume-select">
               <el-option-group v-for="g in materialGroups" :key="g.category" :label="g.category">
@@ -933,6 +1094,8 @@ onBeforeUnmount(() => {
           </el-descriptions-item>
           <el-descriptions-item label="所属园区">{{ detail.park || '—' }}</el-descriptions-item>
           <el-descriptions-item label="设备位置">{{ detail.location || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="故障上报人">{{ detail.reporter || '系统创建' }}</el-descriptions-item>
+          <el-descriptions-item label="上报时间">{{ detail.reportedAt || '—' }}</el-descriptions-item>
           <el-descriptions-item label="负责人">{{ detail.assignee || '未派发' }}</el-descriptions-item>
           <el-descriptions-item label="截止时间">{{ detail.deadline || '—' }}</el-descriptions-item>
           <el-descriptions-item label="创建时间">{{ detail.createTime }}</el-descriptions-item>

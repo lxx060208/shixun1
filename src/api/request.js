@@ -1,10 +1,8 @@
-// Axios 实例与统一请求封装
-// 说明：实训项目当前使用模拟数据（见 ./mock.js），本模块仅保留与 Spring Boot REST
-// 接口对接时的真实请求入口，用于后续前后端联调的接口契约层。
+// Axios 实例与统一请求封装，用于访问 Node.js 后端 REST API。
 import axios from 'axios'
 
 const request = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  baseURL: import.meta.env?.VITE_API_BASE_URL || '/api',
   timeout: 10000,
 })
 
@@ -33,6 +31,15 @@ request.interceptors.response.use(
     return data
   },
   (error) => {
+    // 后端返回 { code, message, data } 时，把业务信息挂到 Error 上，便于前端读取 err.message / err.code / err.failedAttempts
+    const data = error.response?.data
+    if (data && typeof data === 'object') {
+      const err = new Error(data.message || error.message || '请求失败')
+      err.code = data.bizCode ?? data.code ?? error.response?.status
+      err.failedAttempts = data.failedAttempts
+      err.status = error.response?.status
+      return Promise.reject(err)
+    }
     return Promise.reject(error)
   },
 )

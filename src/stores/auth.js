@@ -50,6 +50,7 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.setItem(TOKEN_KEY, res.token)
     localStorage.setItem(USER_KEY, JSON.stringify(res.userInfo))
     await loadPermissions()
+    window.dispatchEvent(new Event('samp:authenticated'))
     return res
   }
 

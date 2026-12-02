@@ -10,6 +10,7 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const collapsed = ref(false)
+const databaseUpdateKey = ref(0)
 
 // 站内消息：工单指派等定向通知
 const messages = ref([])
@@ -208,15 +209,28 @@ function handleBizStoreChange(e) {
   if (e.key === 'samp_biz_store_v1') loadMessages()
 }
 
+function handleDatabaseUpdate() {
+  databaseUpdateKey.value += 1
+  ElMessage.info('检测到数据库数据变更，当前页面已刷新')
+}
+
+function handleDatabaseSyncError() {
+  ElMessage.error('数据库同步失败，请检查后端服务和 MySQL 连接')
+}
+
 onMounted(() => {
   loadMessages()
   msgTimer = setInterval(loadMessages, 20000)
   window.addEventListener('storage', handleBizStoreChange)
+  window.addEventListener('samp:database-updated', handleDatabaseUpdate)
+  window.addEventListener('samp:database-sync-error', handleDatabaseSyncError)
 })
 
 onBeforeUnmount(() => {
   if (msgTimer) clearInterval(msgTimer)
   window.removeEventListener('storage', handleBizStoreChange)
+  window.removeEventListener('samp:database-updated', handleDatabaseUpdate)
+  window.removeEventListener('samp:database-sync-error', handleDatabaseSyncError)
 })
 
 </script>
@@ -339,7 +353,7 @@ onBeforeUnmount(() => {
       </header>
 
       <main class="content">
-        <router-view />
+        <router-view :key="databaseUpdateKey" />
       </main>
     </div>
   </div>

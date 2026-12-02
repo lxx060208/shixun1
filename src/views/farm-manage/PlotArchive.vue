@@ -1,9 +1,12 @@
 <script setup>
-import { reactive, ref, onMounted } from 'vue'
+import { reactive, ref, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getFarmPlotsApi, saveFarmPlotApi, deleteFarmPlotApi } from '@/api'
 import { farmCrops, farmSoilTypes, farmers } from '@/api/mock'
+import { useAuthStore } from '@/stores/auth'
 
+const auth = useAuthStore()
+const canManagePlots = computed(() => ['admin', 'manager'].includes(auth.userInfo?.roleCode))
 const parks = ['南山智慧农业示范园', '清水有机蔬菜基地', '花溪生态果园']
 
 const loading = ref(false)
@@ -211,7 +214,7 @@ onMounted(load)
       <template #header>
         <div class="card-header">
           <span class="table-title">地块档案<span class="record-count">共 {{ total }} 块</span></span>
-          <el-button type="primary" size="small" @click="openCreate"><el-icon><Plus /></el-icon>新建设备地块</el-button>
+          <el-button v-if="canManagePlots" type="primary" size="small" @click="openCreate"><el-icon><Plus /></el-icon>新建设备地块</el-button>
         </div>
       </template>
 
@@ -245,7 +248,7 @@ onMounted(load)
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="建档时间" width="160" />
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column v-if="canManagePlots" label="操作" width="150" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
             <el-button link type="danger" size="small" @click="removePlot(row)">删除</el-button>
