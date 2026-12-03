@@ -1,4 +1,6 @@
 // 智慧农业综合管理平台数据接口层：业务状态保存在本地缓存，并同步到 MySQL 后端。
+const __USE_REMOTE = import.meta.env.VITE_USE_REMOTE === '1'
+import * as __remote from './remote.js'
 import {
   users,
   roles,

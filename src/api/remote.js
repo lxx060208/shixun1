@@ -4,7 +4,7 @@
 
 import request from './request.js'
 
-const BASE = '/t/'
+const BASE = '/data/'
 const nowStr = () => new Date().toISOString().slice(0, 19).replace('T', ' ')
 
 function user() { try { return JSON.parse(localStorage.getItem('samp_user') || '{}') } catch { return {} } }
@@ -170,25 +170,28 @@ export async function downloadBackupApi(backupId) { return { ok: true, message: 
 
 // ============= 仪表盘/概览 =============
 export async function getDashboardApi() {
-  const s = await request.get('/stats/dashboard')
-  // 额外查园区表算 parkCount + totalYield（后端聚合接口没带这两个）
-  let parkCount = 0, totalYield = 0
-  try {
-    const parks = await all('parkSummaries')
-    parkCount = parks.length
-    totalYield = parks.reduce((sum, p) => sum + (Number(p.yield) || 0), 0)
-  } catch {}
+  // 队友后端没 /stats/dashboard，从基础表自己聚合
+  const [users, iotDevices, alarms, parks, plots, orders, shipments] = await Promise.all([
+    all('users'), all('iotDevices'), all('alarmRealtimeList'),
+    all('parkSummaries'), all('farmPlots'), all('salesOrders'), all('salesShipments'),
+  ]).catch(() => [[],[],[],[],[],[],[]])
+  const userCount = users.length
+  const deviceOnline = iotDevices.filter(d => d.status === 'online').length
+  const totalYield = parks.reduce((s, p) => s + (Number(p.yield) || 0), 0)
+  const area = parks.reduce((s, p) => s + (Number(p.area) || 0), 0)
+  const alarmPending = alarms.filter(a => a.status === '待处理' || a.status === 'pending').length
+  const recentAlarms = alarms.slice(0, 6).map(a => ({ deviceName: a.deviceName || a.device, level: a.level, content: a.content || a.alarmType, time: a.time || a.createTime }))
   return {
     stats: {
-      userCount: s.userCount, roleCount: 5, tenantCount: s.tenantCount,
-      parkCount, area: Number(s.plotArea) || 0,
-      deviceCount: s.deviceCount, deviceOnline: s.deviceOnline, deviceOnlineRate: s.deviceOnlineRate,
-      alarmCount: s.alarmCount, pendingAlarm: s.pendingAlarm,
-      plotCount: s.plotCount, plotArea: s.plotArea,
-      orderCount: s.orderCount, salesAmount: s.salesAmount,
-      totalYield,
+      userCount, roleCount: 5, tenantCount: 1,
+      parkCount: parks.length, area: Number(area) || 0,
+      deviceCount: iotDevices.length, deviceOnline, deviceOnlineRate: iotDevices.length ? Math.round(deviceOnline / iotDevices.length * 100) : 0,
+      alarmCount: alarms.length, pendingAlarm: alarmPending,
+      plotCount: plots.length, plotArea: area,
+      orderCount: orders.length, salesAmount: Math.round(orders.reduce((s, o) => s + (Number(o.amount) || 0), 0) * 100) / 100,
+      totalYield: Math.round(totalYield * 100) / 100,
     },
-    todos: [], alarms: s.recentAlarms || [], alarmCount: s.alarmCount,
+    todos: [], alarms: recentAlarms, alarmCount: alarms.length,
   }
 }
 
@@ -902,8 +905,9 @@ export async function getPestPlansApi(params = {}) {
 
 // ============= GIS / 环境 =============
 export async function getOverviewApi(park = 'all') {
-  const s = await request.get('/stats/dashboard');
-  return { deviceCount: s.deviceCount, online: s.deviceOnline, alarmCount: s.alarmCount }
+  const [iotDevices, alarms] = await Promise.all([all('iotDevices'), all('alarmRealtimeList')]).catch(() => [[],[]])
+  const online = iotDevices.filter(d => d.status === 'online').length
+  return { deviceCount: iotDevices.length, online, alarmCount: alarms.length }
 }
 export async function getWeatherApi() {
   const rows = await all('realtimeMetrics'); return rows[0]?.weather || []
@@ -915,7 +919,7 @@ export async function getSoilTrendApi(range = '24h') {
   const rows = await all('realtimeMetrics'); return rows[0]?.soil || []
 }
 export async function getWaterPointsApi() { return all('gisParks') }
-export async function getWaterApi(pointId = 'P1') { return request.get('/stats/sales') }
+export async function getWaterApi(pointId = 'P1') { return { waterUsed: 0, forecast: [], compare: [] } }
 export async function getVideoApi() { return all('iotDevices') }
 
 // ============= 设备管理 =============
