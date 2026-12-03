@@ -209,6 +209,8 @@ function clearOverviewCache() {
 }
 
 export async function getOverviewApi(park = 'all') {
+  if (__USE_REMOTE && __remote.getOverviewApi) return __remote.getOverviewApi(park);
+  if (__USE_REMOTE && __remote.getOverviewApi) return __remote.getOverviewApi(park);
   const key = park || 'all'
   if (overviewCache.has(key)) return overviewCache.get(key)
 
@@ -249,6 +251,8 @@ export async function getOverviewApi(park = 'all') {
 }
 
 export async function getWeatherApi() {
+  if (__USE_REMOTE && __remote.getWeatherApi) return __remote.getWeatherApi();
+  if (__USE_REMOTE && __remote.getWeatherApi) return __remote.getWeatherApi();
   return {
     metrics: weatherMetrics,
     labels: timeLabels(24),
@@ -302,6 +306,8 @@ function soilTrend(range = '24h') {
 }
 
 export async function getSoilApi(range = '24h') {
+  if (__USE_REMOTE && __remote.getSoilApi) return __remote.getSoilApi(range);
+  if (__USE_REMOTE && __remote.getSoilApi) return __remote.getSoilApi(range);
   const trend = soilTrend(range)
   return {
     metrics: soilMetrics,
@@ -325,6 +331,8 @@ export async function getSoilApi(range = '24h') {
 }
 
 export async function getSoilTrendApi(range = '24h') {
+  if (__USE_REMOTE && __remote.getSoilTrendApi) return __remote.getSoilTrendApi(range);
+  if (__USE_REMOTE && __remote.getSoilTrendApi) return __remote.getSoilTrendApi(range);
   return soilTrend(range)
 }
 
@@ -354,6 +362,8 @@ let waterPointsCache = null
 const waterCache = new Map()
 
 export async function getWaterPointsApi() {
+  if (__USE_REMOTE && __remote.getWaterPointsApi) return __remote.getWaterPointsApi();
+  if (__USE_REMOTE && __remote.getWaterPointsApi) return __remote.getWaterPointsApi();
   if (!waterPointsCache) {
     waterPointsCache = waterPoints.map((p) => ({
       id: p.id,
@@ -367,6 +377,8 @@ export async function getWaterPointsApi() {
 }
 
 export async function getWaterApi(pointId = 'P1') {
+  if (__USE_REMOTE && __remote.getWaterApi) return __remote.getWaterApi(pointId);
+  if (__USE_REMOTE && __remote.getWaterApi) return __remote.getWaterApi(pointId);
   const key = pointId || 'P1'
   if (waterCache.has(key)) return waterCache.get(key)
 
@@ -392,6 +404,8 @@ export async function getWaterApi(pointId = 'P1') {
 }
 
 export async function getVideoApi() {
+  if (__USE_REMOTE && __remote.getVideoApi) return __remote.getVideoApi();
+  if (__USE_REMOTE && __remote.getVideoApi) return __remote.getVideoApi();
   return {
     channels: [
       { id: 'C1', name: '1号温室·全景', location: '东区', status: 'online', cover: '' },
@@ -405,6 +419,8 @@ export async function getVideoApi() {
 }
 
 export async function getDevicesApi() {
+  if (__USE_REMOTE && __remote.getDevicesApi) return __remote.getDevicesApi();
+  if (__USE_REMOTE && __remote.getDevicesApi) return __remote.getDevicesApi();
   return devices
 }
 
@@ -462,6 +478,8 @@ export async function toggleDeviceApi(id) {
 
 // 分页历史数据查询
 export async function getHistoryApi({ type = 'all', keyword = '', page = 1, pageSize = 10 } = {}) {
+  if (__USE_REMOTE && __remote.getHistoryApi) return __remote.getHistoryApi(type);
+  if (__USE_REMOTE && __remote.getHistoryApi) return __remote.getHistoryApi(type);
   const typeMap = { air: 'airMetrics', soil: 'soilMetrics', water: 'waterMetrics', weather: 'weatherMetrics' }
   if (!typeMap[type]) {
     // 全部类型：合并生成
