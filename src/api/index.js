@@ -1,6 +1,4 @@
 // 智慧农业综合管理平台数据接口层：业务状态保存在本地缓存，并同步到 MySQL 后端。
-const __USE_REMOTE = import.meta.env.VITE_USE_REMOTE === '1'
-import * as __remote from './remote.js'
 import {
   users,
   roles,
@@ -1865,7 +1863,8 @@ export async function getAlarmStatisticsApi() {
 
 /* ------------------------- 产销对接与订单管理 ------------------------- */
 const roundMoney = (n) => Math.round(n * 100) / 100
-const salesSum = (list, key) => list.reduce((sum, item) => sum + (item[key] || 0), 0)
+// MySQL DECIMAL 列返回 string，转成 number 后再累加
+const salesSum = (list, key) => list.reduce((sum, item) => sum + Number(item[key] || 0), 0)
 
 const findSalesProduct = (id) => salesProducts.find((p) => p.id === id)
 const findSalesCustomer = (id) => salesCustomers.find((c) => c.id === id)
@@ -1899,17 +1898,32 @@ function resolvePlanting(product) {
   }
 }
 
+// MySQL DECIMAL(10,2) 列返回 string，部分字段为 null，统一归一化
+function normalizeProduct(product) {
+  return {
+    ...product,
+    // DECIMAL → number
+    price: Number(product.price || 0),
+    stock: Number(product.stock || 0),
+    // null → 默认值
+    name: product.name || product.variety || product.id,
+    category: product.category || product.crop || '',
+    status: product.status || '上架',
+    image: product.image || '',
+  }
+}
+
 // 已支付口径：待支付订单不计入销售额、销量与客户采购
 const salesPaidOrders = () => salesOrders.filter((o) => o.status !== '待支付')
 
 const decorateProduct = (product) => {
   const rows = salesPaidOrders().filter((o) => o.productId === product.id)
-  return {
+  return normalizeProduct({
     ...product,
     ...resolvePlanting(product),
     monthSales: salesSum(rows, 'qty'),
     monthAmount: roundMoney(salesSum(rows, 'amount')),
-  }
+  })
 }
 
 const decorateOrder = (order) => {
@@ -1953,14 +1967,16 @@ export async function getProductsApi(params = {}) {
     .sort((a, b) => (a.updateTime > b.updateTime ? -1 : 1))
   const total = list.length
   const start = (page - 1) * pageSize
+  // 统计也用归一化后的数据，避免原始 null/DECIMAL string 干扰
+  const normSalesProducts = salesProducts.map(normalizeProduct)
   return {
     list: list.slice(start, start + pageSize),
     total,
-    onShelf: salesProducts.filter((p) => p.status === '上架').length,
-    offShelf: salesProducts.filter((p) => p.status === '下架').length,
-    lowStock: salesProducts.filter((p) => p.status === '上架' && p.stock < 200).length,
-    linkedPlots: new Set(salesProducts.map((p) => p.plotCode).filter(Boolean)).size,
-    unlinked: salesProducts.filter((p) => !p.plotCode).length,
+    onShelf: normSalesProducts.filter((p) => p.status === '上架').length,
+    offShelf: normSalesProducts.filter((p) => p.status === '下架').length,
+    lowStock: normSalesProducts.filter((p) => p.status === '上架' && p.stock < 200).length,
+    linkedPlots: new Set(normSalesProducts.map((p) => p.plotCode).filter(Boolean)).size,
+    unlinked: normSalesProducts.filter((p) => !p.plotCode).length,
   }
 }
 
