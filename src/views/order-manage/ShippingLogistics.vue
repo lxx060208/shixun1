@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
-import { getShipmentsApi, shipOrderApi, getOrdersApi } from '@/api'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getShipmentsApi, shipOrderApi, getOrdersApi, markShipmentArrivedApi } from '@/api'
 
 const loading = ref(false)
 const list = ref([])
@@ -9,8 +9,8 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(10)
 const filters = reactive({ keyword: '', status: '' })
-const statusOptions = ['运输中', '已签收', '异常']
-const stats = reactive({ total: 0, shipping: 0, signed: 0, abnormal: 0 })
+const statusOptions = ['运输中', '已到货', '已签收', '异常']
+const stats = reactive({ total: 0, shipping: 0, arrived: 0, signed: 0, abnormal: 0 })
 
 const trackVisible = ref(false)
 const currentShipment = ref(null)
@@ -35,7 +35,7 @@ function money(n) {
 }
 
 function statusType(status) {
-  return { 运输中: 'primary', 已签收: 'success', 异常: 'danger' }[status] || 'info'
+  return { 运输中: 'primary', 已到货: 'warning', 已签收: 'success', 异常: 'danger' }[status] || 'info'
 }
 
 async function load() {
@@ -82,7 +82,7 @@ function handleSizeChange(s) {
 
 async function openShipDialog() {
   try {
-    const res = await getOrdersApi({ status: '待支付', page: 1, pageSize: 999 })
+    const res = await getOrdersApi({ status: '待发货', page: 1, pageSize: 999 })
     pendingOrders.value = res.list
     if (!res.list.length) {
       ElMessage.info('当前没有待发货的订单')
@@ -117,6 +117,29 @@ async function submitShip() {
   })
 }
 
+async function markArrived(row) {
+  try {
+    await ElMessageBox.confirm(
+      `请先与物流或客户核实订单 ${row.orderNo} 的货物已实际到达。确认登记到货并进入客户验收环节？`,
+      '登记到货',
+      {
+        confirmButtonText: '确认已到货',
+        cancelButtonText: '取消',
+        type: 'warning',
+      },
+    )
+  } catch {
+    return
+  }
+  try {
+    await markShipmentArrivedApi(row.id, { confirmed: true })
+    ElMessage.success(`订单 ${row.orderNo} 已登记到货，等待客户验收`)
+    load()
+  } catch (e) {
+    ElMessage.error(e.message || '登记到货失败')
+  }
+}
+
 function openTracking(row) {
   currentShipment.value = row
   trackVisible.value = true
@@ -129,29 +152,35 @@ onMounted(load)
   <div v-loading="loading" class="page-container">
     <div class="page-header">
       <h2 class="page-title">发货与物流管理</h2>
-      <span class="page-desc">订单发货登记、物流单号录入与发货状态跟踪</span>
+      <span class="page-desc">已核实到账的订单方可发货；人工核实到货后，再由业务员联系客户确认收货</span>
     </div>
 
     <el-row :gutter="16" class="stat-row">
-      <el-col :xs="12" :sm="6">
+      <el-col :xs="12" :sm="8" :md="4">
         <el-card shadow="never" class="stat-card">
           <div class="stat-value">{{ stats.total }}</div>
           <div class="stat-label">发货单总数</div>
         </el-card>
       </el-col>
-      <el-col :xs="12" :sm="6">
+      <el-col :xs="12" :sm="8" :md="4">
         <el-card shadow="never" class="stat-card">
           <div class="stat-value primary">{{ stats.shipping }}</div>
           <div class="stat-label">运输中</div>
         </el-card>
       </el-col>
-      <el-col :xs="12" :sm="6">
+      <el-col :xs="12" :sm="8" :md="4">
+        <el-card shadow="never" class="stat-card">
+          <div class="stat-value warning">{{ stats.arrived }}</div>
+          <div class="stat-label">已到货待验收</div>
+        </el-card>
+      </el-col>
+      <el-col :xs="12" :sm="8" :md="4">
         <el-card shadow="never" class="stat-card">
           <div class="stat-value success">{{ stats.signed }}</div>
           <div class="stat-label">已签收</div>
         </el-card>
       </el-col>
-      <el-col :xs="12" :sm="6">
+      <el-col :xs="12" :sm="8" :md="4">
         <el-card shadow="never" class="stat-card">
           <div class="stat-value danger">{{ stats.abnormal }}</div>
           <div class="stat-label">物流异常</div>
@@ -216,8 +245,9 @@ onMounted(load)
         <el-table-column label="收货人" width="100">
           <template #default="{ row }">{{ row.receiver }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="110" fixed="right">
+        <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
+            <el-button v-if="row.status === '运输中'" link type="warning" size="small" @click="markArrived(row)">登记到货</el-button>
             <el-button link type="primary" size="small" @click="openTracking(row)">查看轨迹</el-button>
           </template>
         </el-table-column>
@@ -331,6 +361,14 @@ onMounted(load)
 
 .stat-value.success {
   color: #2f9e44;
+}
+
+.stat-value.warning {
+  color: #e67700;
+}
+
+.stat-value.warning {
+  color: #e67700;
 }
 
 .stat-value.danger {

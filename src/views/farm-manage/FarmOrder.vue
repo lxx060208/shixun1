@@ -1,7 +1,7 @@
 <script setup>
 import { reactive, ref, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getFarmOrdersApi, createFarmOrderApi, assignFarmOrderApi, updateFarmOrderStatusApi, deleteFarmOrderApi } from '@/api'
+import { getFarmOrdersApi, createFarmOrderApi, assignFarmOrderApi, deleteFarmOrderApi } from '@/api'
 import { farmOperationTypes, farmPlotNameList, farmers, taskTypeSpecialtyMap, getFarmPlotPark } from '@/api/mock'
 import { useAuthStore } from '@/stores/auth'
 
@@ -61,12 +61,6 @@ function statusClass(status) {
     进行中: 'status-tag--doing',
     已完成: 'status-tag--done',
   }[status] || 'status-tag--pending'
-}
-
-const flowMap = { 待派单: ['已派单'], 已派单: ['进行中'], 进行中: ['已完成'], 已完成: [] }
-
-function nextStatuses(status) {
-  return flowMap[status] || []
 }
 
 async function load() {
@@ -166,16 +160,6 @@ async function submitAssign() {
   }
 }
 
-async function changeStatus(row, status) {
-  try {
-    await updateFarmOrderStatusApi(row.id, status)
-    ElMessage.success(`工单「${row.title}」已流转为「${status}」`)
-    load()
-  } catch (e) {
-    ElMessage.warning(e.message || '状态流转失败')
-  }
-}
-
 async function removeOrder(row) {
   try {
     await ElMessageBox.confirm(`确定要删除工单「${row.title}」吗？`, '删除确认', {
@@ -255,19 +239,9 @@ onMounted(load)
             <el-tag :class="statusClass(row.status)" size="small">{{ row.status }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column v-if="isAdmin" label="操作" width="240" fixed="right">
+        <el-table-column v-if="isAdmin" label="操作" width="180" fixed="right">
           <template #default="{ row }">
             <el-button v-if="row.status !== '已完成'" link type="primary" size="small" @click="openAssign(row)">{{ row.assignee ? '调整指派' : '手动指派' }}</el-button>
-            <el-dropdown v-if="nextStatuses(row.status).length" trigger="click" @command="(s) => changeStatus(row, s)">
-              <el-button link type="warning" size="small">
-                状态流转<el-icon class="el-icon--right"><ArrowDown /></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item v-for="s in nextStatuses(row.status)" :key="s" :command="s">流转为「{{ s }}」</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
             <el-button link type="danger" size="small" @click="removeOrder(row)">删除</el-button>
           </template>
         </el-table-column>

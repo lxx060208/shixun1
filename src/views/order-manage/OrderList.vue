@@ -4,6 +4,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getOrdersApi,
   createOrderApi,
+  deleteOrderApi,
+  confirmOrderPaymentApi,
   updateOrderStatusApi,
   shipOrderApi,
   getCustomersApi,
@@ -17,8 +19,8 @@ const page = ref(1)
 const pageSize = ref(10)
 
 const filters = reactive({ keyword: '', status: '', customerId: '', dateRange: [] })
-const statusOptions = ['待支付', '已发货', '已完成']
-const stats = reactive({ pending: 0, shipped: 0, finished: 0, amount: 0 })
+const statusOptions = ['待支付', '待发货', '已发货', '待确认收货', '已完成']
+const stats = reactive({ pending: 0, readyToShip: 0, shipped: 0, awaitingReceipt: 0, finished: 0, amount: 0 })
 
 const customerOptions = ref([])
 const productOptions = ref([])
@@ -33,6 +35,19 @@ const shipping = ref(false)
 const shipFormRef = ref()
 const shipForm = reactive({ logisticsCompany: '顺丰速运', logisticsNo: '' })
 const shipOrder = ref(null)
+
+const paymentVisible = ref(false)
+const confirmingPayment = ref(false)
+const paymentFormRef = ref()
+const paymentOrder = ref(null)
+const paymentForm = reactive({ paymentMethod: '银行转账', paymentReference: '', confirmed: false })
+const paymentMethods = ['银行转账', '微信收款', '支付宝', '现金', '其他']
+
+const receiptVisible = ref(false)
+const confirmingReceipt = ref(false)
+const receiptFormRef = ref()
+const receiptOrder = ref(null)
+const receiptForm = reactive({ receivedBy: '', receiptRemark: '', confirmed: false })
 
 const detailVisible = ref(false)
 const orderDetail = ref(null)
@@ -53,6 +68,15 @@ const shipRules = {
   logisticsNo: [{ required: true, message: '请输入物流单号', trigger: 'blur' }],
 }
 
+const paymentRules = {
+  paymentMethod: [{ required: true, message: '请选择收款方式', trigger: 'change' }],
+  paymentReference: [{ required: true, message: '请输入收款流水号或收据编号', trigger: 'blur' }],
+}
+
+const receiptRules = {
+  receivedBy: [{ required: true, message: '请输入实际收货人姓名', trigger: 'blur' }],
+}
+
 const selectedProduct = computed(() => productOptions.value.find((p) => p.id === orderForm.productId))
 const orderAmount = computed(() => {
   const product = selectedProduct.value
@@ -64,11 +88,33 @@ const timelineItems = computed(() => {
   const o = orderDetail.value
   if (!o) return []
   const items = [{ label: '客户下单', time: o.createTime, desc: `订单 ${o.orderNo} 创建成功，等待支付`, type: 'primary' }]
-  if (o.payTime) items.push({ label: '支付完成', time: o.payTime, desc: `订单金额 ￥${money(o.amount)} 已确认到账`, type: 'success' })
+  if (o.payTime) {
+    items.push({
+      label: '确认收款',
+      time: o.payTime,
+      desc: `${o.paymentMethod || '线下收款'}，凭证 ${o.paymentReference || '—'}；${o.paymentConfirmedBy || '业务人员'}核实到账`,
+      type: 'success',
+    })
+  }
   if (o.shipTime) {
     items.push({ label: '订单发货', time: o.shipTime, desc: `${o.logisticsCompany}　运单号 ${o.logisticsNo}`, type: 'warning' })
   }
-  if (o.finishTime) items.push({ label: '订单完成', time: o.finishTime, desc: '客户已收货，交易完成', type: 'success' })
+  if (o.arrivalTime) {
+    items.push({
+      label: '登记到货',
+      time: o.arrivalTime,
+      desc: `${o.arrivalMarkedBy || '业务人员'}已核实货物到达，等待客户验收`,
+      type: 'warning',
+    })
+  }
+  if (o.finishTime) {
+    items.push({
+      label: '确认收货',
+      time: o.finishTime,
+      desc: `${o.receivedBy || '客户'}收货；${o.receiptConfirmedBy || '业务人员'}核实${o.receiptRemark ? `：${o.receiptRemark}` : '，交易完成'}`,
+      type: 'success',
+    })
+  }
   return items
 })
 
@@ -77,7 +123,13 @@ function money(n) {
 }
 
 function statusType(status) {
-  return { 待支付: 'warning', 已发货: 'primary', 已完成: 'success' }[status] || 'info'
+  return {
+    待支付: 'warning',
+    待发货: 'primary',
+    已发货: 'primary',
+    待确认收货: 'warning',
+    已完成: 'success',
+  }[status] || 'info'
 }
 
 function levelType(level) {
@@ -189,22 +241,87 @@ async function submitShip() {
   })
 }
 
-async function finishOrder(row) {
+function openPayment(row) {
+  paymentOrder.value = row
+  Object.assign(paymentForm, { paymentMethod: '银行转账', paymentReference: '', confirmed: false })
+  paymentVisible.value = true
+}
+
+async function submitPayment() {
+  if (!paymentFormRef.value || !paymentOrder.value) return
+  await paymentFormRef.value.validate(async (valid) => {
+    if (!valid) return
+    if (!paymentForm.confirmed) {
+      ElMessage.warning('请先核对收款到账后再确认')
+      return
+    }
+    confirmingPayment.value = true
+    try {
+      await confirmOrderPaymentApi(paymentOrder.value.id, { ...paymentForm })
+      ElMessage.success(`订单 ${paymentOrder.value.orderNo} 已确认收款，可安排发货`)
+      paymentVisible.value = false
+      load()
+    } catch (e) {
+      ElMessage.error(e.message || '确认收款失败')
+    } finally {
+      confirmingPayment.value = false
+    }
+  })
+}
+
+function openReceipt(row) {
+  receiptOrder.value = row
+  const customer = customerOptions.value.find((item) => item.id === row.customerId)
+  Object.assign(receiptForm, {
+    receivedBy: customer ? customer.contact : '',
+    receiptRemark: '',
+    confirmed: false,
+  })
+  receiptVisible.value = true
+}
+
+async function submitReceipt() {
+  if (!receiptFormRef.value || !receiptOrder.value) return
+  await receiptFormRef.value.validate(async (valid) => {
+    if (!valid) return
+    if (!receiptForm.confirmed) {
+      ElMessage.warning('请先与客户核实货物数量及质量无误')
+      return
+    }
+    confirmingReceipt.value = true
+    try {
+      await updateOrderStatusApi(receiptOrder.value.id, '已完成', { ...receiptForm })
+      ElMessage.success('已记录客户收货确认，订单完成')
+      receiptVisible.value = false
+      load()
+    } catch (e) {
+      ElMessage.error(e.message || '确认收货失败')
+    } finally {
+      confirmingReceipt.value = false
+    }
+  })
+}
+
+async function removeOrder(row) {
   try {
-    await ElMessageBox.confirm(`确认订单 ${row.orderNo} 已完成收货吗？`, '完成订单', {
-      confirmButtonText: '确认完成',
-      cancelButtonText: '取消',
-      type: 'warning',
-    })
+    await ElMessageBox.confirm(
+      `确定删除订单 ${row.orderNo} 吗？仅待支付且没有发货记录的订单可以删除。`,
+      '删除订单',
+      {
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+        type: 'warning',
+      },
+    )
   } catch {
     return
   }
   try {
-    await updateOrderStatusApi(row.id, '已完成')
-    ElMessage.success('订单已完成')
+    await deleteOrderApi(row.id)
+    ElMessage.success(`订单 ${row.orderNo} 已删除`)
     load()
   } catch (e) {
-    ElMessage.error(e.message || '操作失败')
+    ElMessage.error(e.message || '删除订单失败')
   }
 }
 
@@ -223,7 +340,7 @@ onMounted(() => {
   <div class="page-container">
     <div class="page-header">
       <h2 class="page-title">订单管理</h2>
-      <span class="page-desc">客户下单登记，订单状态流转（待支付 / 已发货 / 已完成）与查询</span>
+      <span class="page-desc">客户线下付款、业务员核实到账后发货，并联系客户确认收货</span>
     </div>
 
     <div class="order-summary">
@@ -232,8 +349,16 @@ onMounted(() => {
         <span class="summary-value warn">{{ stats.pending }}<i>单</i></span>
       </div>
       <div class="summary-item">
-        <span class="summary-label">已发货</span>
+        <span class="summary-label">待发货</span>
+        <span class="summary-value primary">{{ stats.readyToShip }}<i>单</i></span>
+      </div>
+      <div class="summary-item">
+        <span class="summary-label">运输中</span>
         <span class="summary-value primary">{{ stats.shipped }}<i>单</i></span>
+      </div>
+      <div class="summary-item">
+        <span class="summary-label">待确认收货</span>
+        <span class="summary-value warn">{{ stats.awaitingReceipt }}<i>单</i></span>
       </div>
       <div class="summary-item">
         <span class="summary-label">已完成</span>
@@ -339,11 +464,13 @@ onMounted(() => {
         <el-table-column label="物流单号" width="160">
           <template #default="{ row }">{{ row.logisticsNo || '—' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="170" fixed="right">
+        <el-table-column label="操作" width="330" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
-            <el-button v-if="row.status === '待支付'" link type="success" size="small" @click="openShip(row)">确认发货</el-button>
-            <el-button v-if="row.status === '已发货'" link type="warning" size="small" @click="finishOrder(row)">完成订单</el-button>
+            <el-button v-if="row.status === '待支付'" link type="success" size="small" @click="openPayment(row)">确认收款</el-button>
+            <el-button v-if="row.status === '待发货'" link type="primary" size="small" @click="openShip(row)">确认发货</el-button>
+            <el-button v-if="row.status === '待确认收货'" link type="warning" size="small" @click="openReceipt(row)">确认收货</el-button>
+            <el-button v-if="row.status === '待支付'" link type="danger" size="small" @click="removeOrder(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -391,9 +518,36 @@ onMounted(() => {
           <el-input v-model="orderForm.remark" type="textarea" :rows="2" placeholder="填写配送要求、发票需求等" />
         </el-form-item>
       </el-form>
+      <el-alert title="客户线下付款后，由业务人员核实到账并登记凭证；未确认到账不能发货。" type="info" :closable="false" />
       <template #footer>
         <el-button @click="createVisible = false">取消</el-button>
         <el-button type="primary" :loading="creating" @click="submitCreate">创建订单</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="paymentVisible" title="核实并登记收款" width="520px" destroy-on-close>
+      <div v-if="paymentOrder" class="ship-info">
+        <div>订单号：{{ paymentOrder.orderNo }}</div>
+        <div>付款客户：{{ paymentOrder.customer }}</div>
+        <div>订单金额：￥{{ money(paymentOrder.amount) }}</div>
+      </div>
+      <el-alert title="客户在线下完成付款。请先核对银行到账或收款凭证，再登记本次收款。" type="warning" :closable="false" show-icon />
+      <el-form ref="paymentFormRef" :model="paymentForm" :rules="paymentRules" label-width="110px">
+        <el-form-item label="收款方式" prop="paymentMethod">
+          <el-select v-model="paymentForm.paymentMethod" style="width: 100%">
+            <el-option v-for="method in paymentMethods" :key="method" :label="method" :value="method" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="流水/收据号" prop="paymentReference">
+          <el-input v-model="paymentForm.paymentReference" placeholder="填写银行流水号或收据编号" />
+        </el-form-item>
+        <el-form-item label-width="0">
+          <el-checkbox v-model="paymentForm.confirmed">我已核实该笔款项实际到账</el-checkbox>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="paymentVisible = false">取消</el-button>
+        <el-button type="primary" :loading="confirmingPayment" @click="submitPayment">确认到账</el-button>
       </template>
     </el-dialog>
 
@@ -420,6 +574,30 @@ onMounted(() => {
       </template>
     </el-dialog>
 
+    <el-dialog v-model="receiptVisible" title="确认客户收货" width="520px" destroy-on-close>
+      <div v-if="receiptOrder" class="ship-info">
+        <div>订单号：{{ receiptOrder.orderNo }}</div>
+        <div>客户：{{ receiptOrder.customer }}</div>
+        <div>农产品：{{ receiptOrder.product }} × {{ receiptOrder.qty }} {{ receiptOrder.unit }}</div>
+      </div>
+      <el-alert title="请联系客户核实货物已到达，且数量、质量与订单一致后再确认收货。" type="warning" :closable="false" show-icon />
+      <el-form ref="receiptFormRef" :model="receiptForm" :rules="receiptRules" label-width="100px">
+        <el-form-item label="实际收货人" prop="receivedBy">
+          <el-input v-model="receiptForm.receivedBy" placeholder="请输入客户确认的收货人姓名" />
+        </el-form-item>
+        <el-form-item label="验收备注">
+          <el-input v-model="receiptForm.receiptRemark" type="textarea" :rows="2" placeholder="可记录数量、质量或异常情况" />
+        </el-form-item>
+        <el-form-item label-width="0">
+          <el-checkbox v-model="receiptForm.confirmed">我已联系客户并确认货物无误</el-checkbox>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="receiptVisible = false">取消</el-button>
+        <el-button type="primary" :loading="confirmingReceipt" @click="submitReceipt">确认收货并完成订单</el-button>
+      </template>
+    </el-dialog>
+
     <el-drawer v-model="detailVisible" title="订单详情" size="460px">
       <template v-if="orderDetail">
         <el-descriptions :column="1" border size="small">
@@ -432,6 +610,12 @@ onMounted(() => {
           <el-descriptions-item label="订单状态">
             <el-tag :type="statusType(orderDetail.status)" size="small" effect="plain">{{ orderDetail.status }}</el-tag>
           </el-descriptions-item>
+          <el-descriptions-item label="付款记录">
+            {{ orderDetail.payTime ? `${orderDetail.paymentMethod || '线下收款'} / ${orderDetail.paymentReference || '—'}` : '尚未确认到账' }}
+          </el-descriptions-item>
+          <el-descriptions-item v-if="orderDetail.paymentConfirmedBy" label="收款核实人">{{ orderDetail.paymentConfirmedBy }}</el-descriptions-item>
+          <el-descriptions-item v-if="orderDetail.receivedBy" label="实际收货人">{{ orderDetail.receivedBy }}</el-descriptions-item>
+          <el-descriptions-item v-if="orderDetail.receiptConfirmedBy" label="收货确认人">{{ orderDetail.receiptConfirmedBy }}</el-descriptions-item>
           <el-descriptions-item label="物流信息">
             {{ orderDetail.logisticsCompany ? orderDetail.logisticsCompany + ' ' + orderDetail.logisticsNo : '尚未发货' }}
           </el-descriptions-item>

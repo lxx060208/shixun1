@@ -91,6 +91,69 @@ router.get('/me', authRequired, async (req, res, next) => {
   }
 })
 
+router.patch('/profile', authRequired, async (req, res, next) => {
+  try {
+    const { name, phone, email, department, position, avatar } = req.body || {}
+    if (!String(name || '').trim()) {
+      return res.status(400).json({ code: 400, message: '姓名不能为空', data: null })
+    }
+    if (avatar && String(avatar).length > 2_000_000) {
+      return res.status(413).json({ code: 413, message: '头像图片过大', data: null })
+    }
+    await pool.query(
+      `UPDATE users
+       SET name = ?, phone = ?, email = ?, department = ?, position = ?, avatar = ?
+       WHERE id = ?`,
+      [
+        String(name).trim(),
+        phone || null,
+        email || null,
+        department || null,
+        position || null,
+        avatar || '',
+        req.user.id,
+      ],
+    )
+    const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [req.user.id])
+    return res.json({ code: 200, message: 'success', data: stripPassword(rows[0]) })
+  } catch (e) {
+    next(e)
+  }
+})
+
+router.post('/change-password', authRequired, async (req, res, next) => {
+  try {
+    const { oldPassword, newPassword } = req.body || {}
+    if (!oldPassword || !newPassword || String(newPassword).length < 8 || String(newPassword).length > 20) {
+      return res.status(400).json({ code: 400, message: '新密码长度须为 8-20 位', data: null })
+    }
+    const classes = [
+      /[a-z]/.test(newPassword),
+      /[A-Z]/.test(newPassword),
+      /\d/.test(newPassword),
+      /[^A-Za-z0-9]/.test(newPassword),
+    ].filter(Boolean).length
+    if (classes < 3) {
+      return res.status(400).json({ code: 400, message: '新密码强度不足：至少包含小写字母、大写字母、数字、特殊符号中的 3 类', data: null })
+    }
+    const [rows] = await pool.query('SELECT password FROM users WHERE id = ?', [req.user.id])
+    if (!rows[0] || !(await bcrypt.compare(String(oldPassword), rows[0].password || ''))) {
+      return res.status(400).json({ code: 400, message: '当前密码错误', data: null })
+    }
+    if (String(oldPassword) === String(newPassword)) {
+      return res.status(400).json({ code: 400, message: '新密码不能与当前密码相同', data: null })
+    }
+    const hash = await bcrypt.hash(String(newPassword), 10)
+    await pool.query(
+      'UPDATE users SET password = ?, passwordChangedAt = NOW(), mustChangePassword = 0 WHERE id = ?',
+      [hash, req.user.id],
+    )
+    return res.json({ code: 200, message: 'success', data: { success: true } })
+  } catch (e) {
+    next(e)
+  }
+})
+
 // 忘记密码：按账号 + 预留手机号校验后重置密码（bcrypt 加密入库）
 router.post('/reset-password', async (req, res, next) => {
   try {

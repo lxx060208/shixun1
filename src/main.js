@@ -8,7 +8,7 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import App from './App.vue'
 import router from './router'
 import './styles/index.css'
-import { backendUp, pullSnapshot, markHydrated } from './api/sync'
+import { backendUp, pullSnapshot, markHydrated, resetHydrated, isSyncWriteInProgress } from './api/sync'
 import { hydrateDb } from './api/db'
 import { hydrateDevices } from './api/iot'
 import { hydrateBiz } from './api/index'
@@ -56,6 +56,7 @@ async function pollDatabase() {
   try {
     const snapshot = await pullSnapshot()
     if (localStorage.getItem('samp_token') !== tokenAtStart) return
+    if (isSyncWriteInProgress()) return
     const fingerprint = snapshotFingerprint(snapshot)
     if (fingerprint !== lastSnapshotFingerprint) {
       hydrateFromBackend(snapshot)
@@ -83,7 +84,11 @@ async function bootstrap() {
   if (await backendUp() && localStorage.getItem('samp_token')) await pollDatabase()
 }
 
-window.addEventListener('samp:authenticated', pollDatabase)
+window.addEventListener('samp:authenticated', () => {
+  lastSnapshotFingerprint = ''
+  resetHydrated()
+  pollDatabase()
+})
 
 bootstrap().finally(() => {
   window.setInterval(pollDatabase, 10000)

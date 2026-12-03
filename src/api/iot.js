@@ -1,6 +1,6 @@
 // 物联网环境监测 - 数据层（模拟传感器数据 + MySQL 同步的设备配置）
 
-import { pushTable, debounce, reportSyncError } from './sync.js'
+import { pushTable, reportSyncError, withSyncWrite } from './sync.js'
 
 const DEVICE_KEY = 'samp_iot_devices_v1'
 
@@ -48,7 +48,11 @@ function loadDevices() {
     const raw = localStorage.getItem(DEVICE_KEY)
     if (raw) {
       // 老数据没有园区字段，回填到「清水有机蔬菜基地」
-      return JSON.parse(raw).map((d) => ({ park: 'qs', ...d }))
+      return JSON.parse(raw).map((d) => {
+        const device = { ...d }
+        delete device.maintenanceTools
+        return { park: 'qs', ...device }
+      })
     }
   } catch (e) {
     /* ignore */
@@ -58,9 +62,18 @@ function loadDevices() {
 
 let devices = loadDevices()
 
-function persistDevices() {
-  localStorage.setItem(DEVICE_KEY, JSON.stringify(devices))
-  syncDevicesToBackend()
+async function persistDevices() {
+  try {
+    localStorage.setItem(DEVICE_KEY, JSON.stringify(devices))
+  } catch (e) {
+    console.warn('[iot] 本地设备缓存写入失败，将继续尝试保存到数据库', e)
+  }
+  try {
+    await withSyncWrite(() => pushTable('iotDevices', devices))
+  } catch (e) {
+    reportSyncError(e)
+    throw e
+  }
 }
 
 function assertDeviceConfigWrite() {
@@ -75,14 +88,15 @@ function assertDeviceConfigWrite() {
   }
 }
 
-// 设备列表防抖推送后端
-const syncDevicesToBackend = debounce(async () => {
-  try { await pushTable('iotDevices', devices) } catch (e) { reportSyncError(e) }
-}, 400)
-
 // 从后端拉取设备并覆盖本地
 export function hydrateDevices(list) {
-  if (Array.isArray(list)) devices = list
+  if (Array.isArray(list)) {
+    devices = list.map((device) => {
+      const current = { ...device }
+      delete current.maintenanceTools
+      return current
+    })
+  }
 }
 
 // ---------- 实时指标 ----------
@@ -394,31 +408,14 @@ export async function getDevicesApi() {
   return devices
 }
 
-export function getDeviceMaintenanceTools(id) {
-  const device = devices.find((item) => String(item.id) === String(id))
-  return device && Array.isArray(device.maintenanceTools) ? device.maintenanceTools.slice() : []
-}
-
-export async function saveDeviceMaintenanceToolsApi(id, tools) {
-  const device = devices.find((item) => String(item.id) === String(id))
-  if (!device) throw new Error('设备不存在')
-  if (!Array.isArray(tools) || tools.some((name) => typeof name !== 'string' || !name.trim())) {
-    throw new Error('维修工具配置无效')
-  }
-  device.maintenanceTools = [...new Set(tools.map((name) => name.trim()))]
-  persistDevices()
-  clearOverviewCache()
-  return { ...device, maintenanceTools: device.maintenanceTools.slice() }
-}
-
-export function setDeviceStatusByCode(code, status) {
+export async function setDeviceStatusByCode(code, status) {
   const device = devices.find((item) => String(item.id) === String(code) || item.name === code)
   if (!device) return false
   device.status = status
   if (status === 'online') {
     device.lastOnline = new Date().toISOString().slice(0, 19).replace('T', ' ')
   }
-  persistDevices()
+  await persistDevices()
   clearOverviewCache()
   return true
 }
@@ -441,7 +438,7 @@ export async function saveDeviceApi(data) {
       park: data.park || 'qs',
     })
   }
-  persistDevices()
+  await persistDevices()
   clearOverviewCache()
   return devices
 }
@@ -449,7 +446,7 @@ export async function saveDeviceApi(data) {
 export async function deleteDeviceApi(id) {
   assertDeviceConfigWrite()
   devices = devices.filter((d) => d.id !== id)
-  persistDevices()
+  await persistDevices()
   clearOverviewCache()
   return devices
 }
@@ -458,7 +455,7 @@ export async function toggleDeviceApi(id) {
   assertDeviceConfigWrite()
   const d = devices.find((x) => x.id === id)
   if (d && ['online', 'offline'].includes(d.status)) d.status = d.status === 'online' ? 'offline' : 'online'
-  persistDevices()
+  await persistDevices()
   clearOverviewCache()
   return devices
 }

@@ -18,8 +18,10 @@ const parkOptions = ['南山智慧农业示范园', '清水有机蔬菜基地', 
 
 const dialogVisible = ref(false)
 const saving = ref(false)
+const imageProcessing = ref(false)
 const isEdit = ref(false)
 const formRef = ref()
+const imageUploadRef = ref()
 
 const emptyForm = () => ({
   id: '',
@@ -50,6 +52,73 @@ const rules = {
 
 function statusType(status) {
   return status === '上架' ? 'success' : 'info'
+}
+
+function money(value) {
+  return (Number(value) || 0).toFixed(2)
+}
+
+function readImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result)
+      else reject(new Error('无法读取图片文件'))
+    }
+    reader.onerror = () => reject(reader.error || new Error('读取图片失败'))
+    reader.readAsDataURL(file)
+  })
+}
+
+function loadImage(source) {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('图片格式无法解析'))
+    image.src = source
+  })
+}
+
+async function handleProductImageChange(uploadFile) {
+  const file = uploadFile.raw
+  imageUploadRef.value?.clearFiles()
+  if (!file) return
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    ElMessage.warning('请选择 JPG、PNG 或 WebP 图片')
+    return
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    ElMessage.warning('原始图片不能超过 5MB')
+    return
+  }
+
+  imageProcessing.value = true
+  try {
+    const source = await readImage(file)
+    const image = await loadImage(source)
+    if (image.width * image.height > 40_000_000) {
+      throw new Error('图片分辨率过大，请选择尺寸较小的图片')
+    }
+    const maxDimension = 1000
+    const scale = Math.min(1, maxDimension / Math.max(image.width, image.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(image.width * scale))
+    canvas.height = Math.max(1, Math.round(image.height * scale))
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('无法处理图片')
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const compressed = canvas.toDataURL('image/jpeg', 0.78)
+    if (compressed.length > 800_000) {
+      throw new Error('图片压缩后仍过大，请选择较小的图片')
+    }
+    form.image = compressed
+  } catch (e) {
+    ElMessage.error(e.message || '图片处理失败')
+  } finally {
+    imageProcessing.value = false
+  }
 }
 
 async function load() {
@@ -282,7 +351,7 @@ onMounted(load)
         </el-table-column>
         <el-table-column prop="spec" label="包装规格" width="100" />
         <el-table-column label="单价" width="110" align="right">
-          <template #default="{ row }">￥{{ row.price.toFixed(2) }} / {{ row.unit }}</template>
+          <template #default="{ row }">￥{{ money(row.price) }} / {{ row.unit }}</template>
         </el-table-column>
         <el-table-column label="库存" width="100" align="right">
           <template #default="{ row }">
@@ -391,8 +460,31 @@ onMounted(load)
             </el-form-item>
           </el-col>
           <el-col :span="24">
-            <el-form-item label="图片链接">
-              <el-input v-model="form.image" placeholder="选填，填写后可展示农产品图片" clearable />
+            <el-form-item label="产品图片">
+              <div class="product-image-field">
+                <el-upload
+                  ref="imageUploadRef"
+                  accept="image/jpeg,image/png,image/webp"
+                  :auto-upload="false"
+                  :show-file-list="false"
+                  :disabled="imageProcessing"
+                  :on-change="handleProductImageChange"
+                >
+                  <el-button :loading="imageProcessing">
+                    {{ form.image ? '更换图片' : '选择图片' }}
+                  </el-button>
+                </el-upload>
+                <div v-if="form.image" class="product-image-preview">
+                  <el-image
+                    :src="form.image"
+                    fit="cover"
+                    :preview-src-list="[form.image]"
+                    class="product-image-thumb"
+                  />
+                  <el-button link type="danger" @click="form.image = ''">移除图片</el-button>
+                </div>
+                <span class="image-upload-tip">支持 JPG、PNG、WebP，最大 5MB；上传后自动压缩</span>
+              </div>
             </el-form-item>
           </el-col>
           <el-col :span="24">
@@ -404,7 +496,7 @@ onMounted(load)
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submitForm">保存</el-button>
+        <el-button type="primary" :loading="saving" :disabled="imageProcessing" @click="submitForm">保存</el-button>
       </template>
     </el-dialog>
   </div>
@@ -492,6 +584,31 @@ onMounted(load)
 .stock-low {
   color: #e8590c;
   font-weight: 600;
+}
+
+.product-image-field {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.product-image-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.product-image-thumb {
+  width: 64px;
+  height: 64px;
+  border: 1px solid #e9ecef;
+  border-radius: 6px;
+}
+
+.image-upload-tip {
+  color: #868e96;
+  font-size: 12px;
 }
 
 .pagination {

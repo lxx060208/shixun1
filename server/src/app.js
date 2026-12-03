@@ -7,7 +7,7 @@ import pool from './config.js'
 const app = express()
 
 app.use(cors())
-app.use(express.json({ limit: '10mb' }))
+app.use(express.json({ limit: '25mb' }))
 
 // 健康检查
 app.get('/api/health', async (req, res, next) => {

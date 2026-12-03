@@ -11,11 +11,9 @@ import {
   db,
 } from './db'
 import request from './request'
-import { pushTable, debounce, reportSyncError } from './sync'
+import { pushTable, reportSyncError, isHydrated, withSyncWrite } from './sync'
 import {
   getDevicesApi as getIotDevicesApi,
-  getDeviceMaintenanceTools,
-  saveDeviceMaintenanceToolsApi as persistDeviceMaintenanceTools,
   setDeviceStatusByCode,
 } from './iot'
 import {
@@ -106,15 +104,37 @@ const bizCollections = {
   salesShipments,
   farmPlans,
   farmWorkOrders,
+  deviceWorkOrders,
+  farmPlots,
   farmRecords,
   farmWorkMessages,
+  controlDeviceGroups,
   farmMaterials,
   farmPurchases,
   farmHarvest,
-  deviceWorkOrders,
   knowledgeCategories,
   knowledgeExperts,
   knowledgeArticles,
+}
+
+let persistedBizFingerprints = {}
+const pendingBizTables = new Set()
+let bizSyncInFlight = null
+
+function refreshBizFingerprints() {
+  persistedBizFingerprints = Object.fromEntries(
+    Object.entries(bizCollections).map(([table, rows]) => [table, JSON.stringify(rows)]),
+  )
+}
+
+function normalizeSalesProducts() {
+  salesProducts.forEach((product) => {
+    if (product.plot && !product.plotCode) {
+      const plot = farmPlots.find((item) => item.name === product.plot)
+      if (plot) product.plotCode = plot.plotCode
+    }
+    delete product.plot
+  })
 }
 
 // 农资种子快照：用于给旧本地数据增量补齐新增的农资/工具，避免老缓存看不到新物资
@@ -122,45 +142,87 @@ const farmMaterialSeeds = farmMaterials.map((m) => ({ ...m }))
 // 农产品种子快照：用于给旧本地缓存补齐种植地块关联字段
 const salesProductSeeds = salesProducts.map((p) => ({ ...p }))
 
-function persistBiz() {
+function persistBiz(sync = true) {
+  normalizeSalesProducts()
   try {
     const snapshot = {}
     Object.keys(bizCollections).forEach((k) => {
       snapshot[k] = bizCollections[k]
+      const fingerprint = JSON.stringify(bizCollections[k])
+      if (
+        Object.prototype.hasOwnProperty.call(persistedBizFingerprints, k)
+        && persistedBizFingerprints[k] !== fingerprint
+      ) {
+        pendingBizTables.add(k)
+      }
+      persistedBizFingerprints[k] = fingerprint
     })
     localStorage.setItem(BIZ_STORE_KEY, JSON.stringify(snapshot))
-  } catch (e) { /* 忽略 */ }
-  syncBizToBackend()
+  } catch (e) {
+    console.warn('[api] 本地业务缓存写入失败，将继续尝试保存到数据库', e)
+  }
+  if (!sync || !pendingBizTables.size) return Promise.resolve()
+  return withSyncWrite(syncBizToBackend)
 }
 
-// 把业务表防抖推送到后端（bizCollections 的 key 即后端表名）
-const syncBizToBackend = debounce(async () => {
-  try {
-    const roleCode = currentUser().roleCode || ''
-    const roleTables = {
-      operator: [
-        'iotDevices', 'deviceWorkOrders', 'farmWorkOrders', 'farmRecords', 'farmWorkMessages',
-        'farmMaterials', 'farmPlots', 'farmPlans', 'farmHarvest', 'salesProducts',
-      ],
-      sales: [
-        'deviceWorkOrders', 'farmWorkMessages', 'farmRecords', 'salesProducts', 'salesCustomers',
-        'salesOrders', 'salesShipments',
-      ],
-      agronomist: [
-        'deviceWorkOrders', 'farmWorkMessages', 'farmWorkOrders', 'farmRecords', 'farmPlots',
-        'farmPlans', 'farmHarvest', 'salesProducts',
-      ],
+const roleTables = {
+  operator: [
+    'controlDeviceGroups', 'deviceWorkOrders', 'farmWorkOrders', 'farmRecords', 'farmWorkMessages',
+    'farmMaterials', 'farmPlots', 'farmPlans', 'farmHarvest', 'salesProducts',
+  ],
+  sales: [
+    'deviceWorkOrders', 'farmWorkMessages', 'farmRecords', 'salesProducts', 'salesCustomers',
+    'salesOrders', 'salesShipments',
+  ],
+  agronomist: [
+    'deviceWorkOrders', 'farmWorkMessages', 'farmWorkOrders', 'farmRecords', 'farmPlots', 'farmPlans', 'farmHarvest',
+    'salesProducts', 'knowledgeCategories', 'knowledgeExperts', 'knowledgeArticles',
+  ],
+}
+
+async function flushBizTables() {
+  if (!isHydrated()) throw new Error('数据库尚未完成加载，请稍后重试')
+  const roleCode = currentUser().roleCode || ''
+  if (!roleCode) throw new Error('登录状态已失效，业务数据未保存')
+  const allowed = roleCode === 'admin' || roleCode === 'manager'
+    ? Object.keys(bizCollections)
+    : roleTables[roleCode] || []
+  const denied = [...pendingBizTables].filter((table) => !allowed.includes(table))
+  if (denied.length) throw new Error(`当前账号无权保存数据表：${denied.join('、')}`)
+
+  while (pendingBizTables.size) {
+    const table = pendingBizTables.values().next().value
+    const rows = JSON.parse(JSON.stringify(bizCollections[table]))
+    const sentFingerprint = JSON.stringify(rows)
+    await pushTable(table, rows)
+    if (JSON.stringify(bizCollections[table]) === sentFingerprint) {
+      pendingBizTables.delete(table)
     }
-    const allowed = roleCode === 'admin' || roleCode === 'manager'
-      ? Object.keys(bizCollections)
-      : roleTables[roleCode] || []
-    await Promise.all(
-      Object.entries(bizCollections)
-        .filter(([table]) => allowed.includes(table))
-        .map(([table, rows]) => pushTable(table, rows)),
-    )
-  } catch (e) { reportSyncError(e) }
-}, 400)
+  }
+}
+
+async function syncBizToBackend() {
+  if (bizSyncInFlight) {
+    await bizSyncInFlight
+    if (pendingBizTables.size) return syncBizToBackend()
+    return
+  }
+  bizSyncInFlight = flushBizTables()
+  try {
+    await bizSyncInFlight
+  } catch (e) {
+    reportSyncError(e)
+    const tokenAtFailure = localStorage.getItem('samp_token')
+    setTimeout(() => {
+      if (localStorage.getItem('samp_token') === tokenAtFailure) {
+        withSyncWrite(syncBizToBackend).catch(() => {})
+      }
+    }, 5000)
+    throw e
+  } finally {
+    bizSyncInFlight = null
+  }
+}
 
 // 从后端拉取业务数据并覆盖本地内存（原地替换，保持引用不变）
 export function hydrateBiz(data) {
@@ -172,15 +234,14 @@ export function hydrateBiz(data) {
       arr.push(...rows)
     }
   })
+  normalizeSalesProducts()
 
   const readOnlyCollections = {
-    controlDeviceGroups,
     controlLogs,
     parkSummaries,
     gisParks,
     utilityByPark,
     alarmHistoryList,
-    farmPlots,
     farmers,
     pestLibrary,
   }
@@ -198,12 +259,17 @@ export function hydrateBiz(data) {
   }
 
   farmPlotNameList.splice(0, farmPlotNameList.length, ...farmPlots.map((plot) => plot.name))
+  pendingBizTables.clear()
+  refreshBizFingerprints()
 }
 
 ;(function restoreBiz() {
   try {
     const raw = localStorage.getItem(BIZ_STORE_KEY)
-    if (!raw) return
+    if (!raw) {
+      refreshBizFingerprints()
+      return
+    }
     const saved = JSON.parse(raw)
     Object.keys(bizCollections).forEach((k) => {
       const arr = bizCollections[k]
@@ -213,6 +279,8 @@ export function hydrateBiz(data) {
         arr.push(...items)
       }
     })
+    normalizeSalesProducts()
+    refreshBizFingerprints()
   } catch (e) { /* 忽略损坏数据 */ }
 })()
 
@@ -237,7 +305,7 @@ let deviceToolSeededThisRun = false
       if (m.name === '数字万用表') deviceToolSeededThisRun = true
       farmMaterials.push({ ...m, id: maxId })
     })
-    persistBiz()
+    persistBiz(false)
   }
   try {
     localStorage.setItem(VER_KEY, String(VER))
@@ -269,7 +337,7 @@ let deviceToolSeededThisRun = false
     if (!deviceToolSeededThisRun) {
       material.stock = Math.max(Number(material.stock) - 1, 0)
     }
-    persistBiz()
+    persistBiz(false)
   }
   try {
     localStorage.setItem(VER_KEY, String(VER))
@@ -296,7 +364,7 @@ let deviceToolSeededThisRun = false
     if (p.crop === undefined) p.crop = seed.crop
     changed = true
   })
-  if (changed) persistBiz()
+  if (changed) persistBiz(false)
   try {
     localStorage.setItem(VER_KEY, String(VER))
   } catch (e) {
@@ -360,7 +428,7 @@ const detectOS = () => {
   return '未知'
 }
 
-function recordLoginLog(username, name, status) {
+async function recordLoginLog(username, name, status) {
   loginLogs.unshift({
     id: nextId(loginLogs),
     username,
@@ -372,7 +440,7 @@ function recordLoginLog(username, name, status) {
     status,
     time: now(),
   })
-  persist()
+  await persist()
 }
 
 // 取当前登录操作人，用于写入操作日志（日志跟随业务操作一同落盘）
@@ -421,25 +489,18 @@ export async function resetPasswordApi({ username, phone, newPassword }) {
 
 /* ------------------------- 个人中心 ------------------------- */
 export async function updateProfileApi(payload) {
-  await delay()
+  const updated = await withSyncWrite(() => request.patch('/auth/profile', payload))
   const user = users.find((u) => u.id === payload.id)
   if (user) {
-    const { password, ...rest } = payload
-    Object.assign(user, rest, { username: user.username })
-    persist()
+    Object.assign(user, updated)
   }
-  return stripPassword(user)
+  return stripPassword(updated)
 }
 
 export async function changePasswordApi({ id, oldPassword, newPassword }) {
-  await delay()
-  const user = users.find((u) => u.id === id)
-  if (!user) throw new Error('用户不存在')
-  if (oldPassword !== (user.password || '123456')) throw new Error('当前密码错误')
   // 后端与前端保持一致的密码强度校验
   if (!newPassword) throw new Error('新密码不能为空')
   if (newPassword.length < 8 || newPassword.length > 20) throw new Error('新密码长度须为 8-20 位')
-  if (newPassword === oldPassword) throw new Error('新密码不能与当前密码相同')
   const classes = [
     /[a-z]/.test(newPassword),
     /[A-Z]/.test(newPassword),
@@ -448,12 +509,12 @@ export async function changePasswordApi({ id, oldPassword, newPassword }) {
   ].filter(Boolean).length
   if (classes < 3) throw new Error('新密码强度不足：至少包含小写字母、大写字母、数字、特殊符号中的 3 类')
 
-  user.password = newPassword
-  // 记录改密时间：签发时间早于该时刻的旧 token 全部失效（含其他设备会话）
-  user.passwordChangedAt = Date.now()
-  // 已修改初始密码，解除首次登录强制改密标记
-  user.mustChangePassword = false
-  persist()
+  await withSyncWrite(() => request.post('/auth/change-password', { oldPassword, newPassword }))
+  const user = users.find((u) => u.id === id)
+  if (user) {
+    user.passwordChangedAt = Date.now()
+    user.mustChangePassword = false
+  }
   return { success: true }
 }
 
@@ -465,7 +526,7 @@ export async function getNotificationsApi() {
 export async function updateNotificationsApi(payload) {
   await delay()
   Object.assign(notifications, payload)
-  persist()
+  await persist()
   return { ...notifications }
 }
 
@@ -503,7 +564,7 @@ export async function saveUserApi(payload) {
       users[idx] = { ...users[idx], ...data }
       recordOperationLog('用户管理', '编辑用户', `修改用户「${users[idx].name}（${users[idx].username}）」的信息`)
     }
-    persist()
+    await persist()
     bumpSyncVersion()
     return stripPassword(users[idx])
   }
@@ -522,7 +583,7 @@ export async function saveUserApi(payload) {
   }
   users.unshift(record)
   recordOperationLog('用户管理', '新增用户', `新增用户「${record.name}（${record.username}）」`)
-  persist()
+  await persist()
   bumpSyncVersion()
   return stripPassword(record)
 }
@@ -536,7 +597,7 @@ export async function deleteUserApi(id, currentUserId) {
     const [removed] = users.splice(idx, 1)
     recordOperationLog('用户管理', '删除用户', `删除用户「${removed.name}（${removed.username}）」`)
   }
-  persist()
+  await persist()
   bumpSyncVersion()
   return { success: true }
 }
@@ -555,14 +616,14 @@ export async function saveRoleApi(payload) {
       roles[idx] = { ...roles[idx], ...payload }
       recordOperationLog('角色权限', '编辑角色', `修改角色「${roles[idx].name}（${roles[idx].code}）」`)
     }
-    persist()
+    await persist()
     bumpSyncVersion()
     return { ...roles[idx] }
   }
   const record = { ...payload, id: nextId(roles), createTime: now() }
   roles.push(record)
   recordOperationLog('角色权限', '新增角色', `新增角色「${record.name}（${record.code}）」`)
-  persist()
+  await persist()
   bumpSyncVersion()
   return { ...record }
 }
@@ -581,7 +642,7 @@ export async function deleteRoleApi(id) {
   recordOperationLog('角色权限', '删除角色', `删除角色「${role.name}（${role.code}）」`)
   // 同步清理该角色的权限配置，避免残留脏数据
   delete rolePermissions[role.code]
-  persist()
+  await persist()
   bumpSyncVersion()
   return { success: true }
 }
@@ -602,7 +663,7 @@ export async function saveRolePermissionApi(roleCode, checkedKeys) {
   rolePermissions[roleCode] = checkedKeys
   const roleName = roles.find((r) => r.code === roleCode)?.name || roleCode
   recordOperationLog('角色权限', '修改权限', `调整「${roleName}」角色的权限，共 ${checkedKeys.length} 项`)
-  persist()
+  await persist()
   bumpSyncVersion()
   return { success: true }
 }
@@ -628,13 +689,13 @@ export async function saveTenantApi(payload) {
       tenants[idx] = { ...tenants[idx], ...payload, code }
       recordOperationLog('租户管理', '编辑租户', `修改租户「${tenants[idx].name}（${code}）」`)
     }
-    persist()
+    await persist()
     return { ...tenants[idx] }
   }
   const record = { ...payload, code, id: nextId(tenants), createTime: now() }
   tenants.unshift(record)
   recordOperationLog('租户管理', '新增租户', `新增租户「${record.name}（${code}）」`)
-  persist()
+  await persist()
   return { ...record }
 }
 
@@ -683,7 +744,7 @@ export async function deleteTenantApi(id) {
   const idx = tenants.findIndex((t) => t.id === id)
   const [removed] = tenants.splice(idx, 1)
   recordOperationLog('租户管理', '删除租户', `删除租户「${removed.name}」(联系人 ${removed.contact})`)
-  persist()
+  await persist()
   return { success: true }
 }
 
@@ -782,7 +843,7 @@ export async function restoreApi(backupId) {
       Object.assign(db[key], clone(data[key]))
     }
   })
-  persist()
+  await persist()
   // 权限配置可能被还原，通知权限模块重新加载
   localStorage.setItem('samp_perm_ver', String(Date.now()))
   return { success: true, file: target.file, time: target.time }
@@ -914,12 +975,81 @@ const deviceOrderStats = (list) => ({
   running: list.filter((o) => o.status !== '已完成').length,
 })
 
+const REPAIR_TOOL_RECOMMENDATIONS = {
+  pump: ['数字万用表', '活动扳手套装', '十字螺丝刀套装', '绝缘胶带', '尼龙扎带'],
+  fan: ['数字万用表', '活动扳手套装', '十字螺丝刀套装', '绝缘胶带'],
+  curtain: ['数字万用表', '活动扳手套装', '十字螺丝刀套装'],
+  light: ['数字万用表', '十字螺丝刀套装', '绝缘胶带'],
+  aerator: ['数字万用表', '活动扳手套装', '十字螺丝刀套装', '绝缘胶带'],
+  air: ['数字万用表', '设备清洁刷', '十字螺丝刀套装', '剥线钳'],
+  soil: ['数字万用表', '设备清洁刷', '十字螺丝刀套装'],
+  water: ['数字万用表', '活动扳手套装', '十字螺丝刀套装', '密封胶'],
+  weather: ['数字万用表', '设备清洁刷', '十字螺丝刀套装', '剥线钳'],
+  camera: ['数字万用表', '网线钳', '剥线钳', '十字螺丝刀套装'],
+}
+
+function maintenanceDeviceType(device) {
+  const type = String(device.type || '').toLowerCase()
+  const label = `${device.typeName || ''} ${device.name || ''} ${device.device || ''}`.toLowerCase()
+  if (type === 'pump' || label.includes('水泵') || label.includes('灌溉控制器')) return 'pump'
+  if (type === 'fan' || label.includes('风机')) return 'fan'
+  if (type === 'curtain' || label.includes('卷帘')) return 'curtain'
+  if (type === 'light' || label.includes('补光灯')) return 'light'
+  if (type === 'aerator' || label.includes('增氧机')) return 'aerator'
+  if (['air', 'soil', 'water', 'weather', 'camera'].includes(type)) return type
+  if (label.includes('水质') || label.includes('水位')) return 'water'
+  if (label.includes('土壤') || label.includes('墒情')) return 'soil'
+  if (label.includes('气象')) return 'weather'
+  if (label.includes('摄像')) return 'camera'
+  if (label.includes('空气')) return 'air'
+  return 'pump'
+}
+
+function recommendRepairTools(device) {
+  const names = REPAIR_TOOL_RECOMMENDATIONS[maintenanceDeviceType(device)] || []
+  return names.filter((name) =>
+    farmMaterials.some((material) => material.name === name && material.category === '工具'),
+  )
+}
+
+function maintenanceDevices(sensorDevices = []) {
+  const remoteDevices = controlDeviceGroups.flatMap((group) =>
+    (group.devices || []).map((device) => ({
+      ...device,
+      park: group.park,
+      typeName: '远程控制',
+    })),
+  )
+  const byId = new Map()
+  ;[...sensorDevices, ...remoteDevices].forEach((device) => {
+    byId.set(String(device.id), device)
+  })
+  return [...byId.values()]
+}
+
+async function setMaintenanceDeviceStatus(code, status) {
+  if (await setDeviceStatusByCode(code, status)) return true
+  const device = controlDeviceGroups
+    .flatMap((group) => group.devices || [])
+    .find((item) => String(item.id) === String(code) || item.name === code)
+  if (!device) return false
+  if (status === 'fault') {
+    device.status = 'offline'
+    device.alarm = '设备离线'
+  } else if (status === 'maintenance') {
+    device.status = 'maintenance'
+    device.alarm = '维修中'
+  } else if (status === 'online') {
+    device.status = 'stopped'
+    delete device.alarm
+  }
+  return true
+}
+
 const normalizeDeviceOrder = (o) => ({
   ...o,
   assignee: o.assignee || '',
-  fixedTools: Array.isArray(o.fixedTools) && o.fixedTools.length
-    ? o.fixedTools.slice()
-    : getDeviceMaintenanceTools(o.deviceCode),
+  fixedTools: recommendRepairTools({ name: o.device, deviceCode: o.deviceCode }),
   consumed: (o.consumed || []).map((c) => ({
     returned: 0,
     returnTime: '',
@@ -928,9 +1058,15 @@ const normalizeDeviceOrder = (o) => ({
   logs: (o.logs || []).map((l) => ({ ...l })),
 })
 
-const pushDeviceLog = (order, action, operator, remark) => {
+const pushDeviceLog = (order, action, operator, remark, details = {}) => {
   order.logs = order.logs || []
-  order.logs.push({ time: stampNow(), action, operator: operator || '系统', remark: remark || '' })
+  order.logs.push({
+    time: stampNow(),
+    action,
+    operator: operator || '系统',
+    remark: remark || '',
+    ...details,
+  })
 }
 
 function genDeviceOrderNo() {
@@ -995,7 +1131,7 @@ export async function reportDeviceFaultApi(payload) {
   await delay()
   const user = currentUser()
   if (!user.id || !user.name) throw new Error('请先登录后再上报设备故障')
-  const devices = await getIotDevicesApi()
+  const devices = maintenanceDevices(await getIotDevicesApi())
   const device = devices.find((item) => String(item.id) === String(payload.deviceCode))
   if (!device) throw new Error('请选择系统中的设备')
   const description = farmText(payload.description)
@@ -1024,15 +1160,15 @@ export async function reportDeviceFaultApi(payload) {
     status: '待派单',
     createTime: stampNow(),
     deadline: '',
-    startTime: '',
-    finishTime: '',
+    startTime: null,
+    finishTime: null,
     consumed: [],
-    fixedTools: getDeviceMaintenanceTools(device.id),
+    fixedTools: recommendRepairTools(device),
     logs: [],
   }
   pushDeviceLog(order, '故障上报', user.name, description)
   deviceWorkOrders.unshift(order)
-  setDeviceStatusByCode(device.id, 'fault')
+  await setMaintenanceDeviceStatus(device.id, 'fault')
   users
     .filter((account) => ['admin', 'manager'].includes(account.roleCode) && Number(account.status) === 1)
     .forEach((account) => pushDeviceWorkMessage(
@@ -1040,27 +1176,8 @@ export async function reportDeviceFaultApi(payload) {
       '收到设备故障上报',
       `${user.name} 上报了「${device.name}」故障，请及时派发维修工单。工单号：${order.id}`,
     ))
-  persistBiz()
+  await persistBiz()
   return normalizeDeviceOrder(order)
-}
-
-export async function saveDeviceMaintenanceToolsApi(deviceId, tools) {
-  await delay()
-  assertDeviceOrderManage('配置设备维修工具')
-  const device = (await getIotDevicesApi()).find((item) => String(item.id) === String(deviceId))
-  if (!device) throw new Error('设备不存在')
-  if (!Array.isArray(tools)) throw new Error('维修工具配置无效')
-  const uniqueTools = [...new Set(tools.map((name) => farmText(name)).filter(Boolean))]
-  const invalidTool = uniqueTools.find((name) =>
-    !farmMaterials.some((material) => material.name === name && material.category === '工具'),
-  )
-  if (invalidTool) throw new Error(`「${invalidTool}」不是已登记的工具类农资`)
-  const updated = await persistDeviceMaintenanceTools(device.id, uniqueTools)
-  deviceWorkOrders
-    .filter((order) => String(order.deviceCode) === String(device.id) && order.status !== '已完成')
-    .forEach((order) => { order.fixedTools = uniqueTools.slice() })
-  persistBiz()
-  return updated
 }
 
 // 新建运维工单：仅系统管理员/农场管理者可创建，默认待派单
@@ -1084,21 +1201,21 @@ export async function createDeviceWorkOrderApi(payload) {
     description: farmText(payload.description),
     reporterId: null,
     reporter: '',
-    reportedAt: '',
+    reportedAt: null,
     assignee: '',
     progress: 0,
     status: '待派单',
     createTime: stampNow(),
     deadline: payload.deadline || '',
-    startTime: '',
-    finishTime: '',
+    startTime: null,
+    finishTime: null,
     consumed: [],
-    fixedTools: getDeviceMaintenanceTools(payload.deviceCode),
+    fixedTools: recommendRepairTools({ name: device, deviceCode: payload.deviceCode }),
     logs: [],
   }
   pushDeviceLog(order, '创建工单', currentUserName(), payload.description || '手动创建工单')
   deviceWorkOrders.unshift(order)
-  persistBiz()
+  await persistBiz()
   return normalizeDeviceOrder(order)
 }
 
@@ -1133,7 +1250,7 @@ export async function dispatchDeviceWorkOrderApi(id, payload) {
     '您收到新的设备维修工单',
     `工单 ${order.id}「${order.device}」已指派给您，请查看故障描述并执行维修。`,
   )
-  persistBiz()
+  await persistBiz()
   return normalizeDeviceOrder(order)
 }
 
@@ -1147,10 +1264,10 @@ export async function startDeviceWorkOrderApi(id) {
   if (order.status === '处理中') throw new Error('工单已在执行中')
   order.status = '处理中'
   order.startTime = stampNow()
-  setDeviceStatusByCode(order.deviceCode || order.device, 'maintenance')
+  await setMaintenanceDeviceStatus(order.deviceCode || order.device, 'maintenance')
   if (!order.progress) order.progress = 10
   pushDeviceLog(order, '开始执行', currentUserName(), '已到场，开始处理')
-  persistBiz()
+  await persistBiz()
   return normalizeDeviceOrder(order)
 }
 
@@ -1172,11 +1289,23 @@ export async function executeDeviceWorkOrderApi(id, payload) {
   }
   const remark = farmText(payload.remark)
   if (progress === 100 && !remark) throw new Error('完工时请填写维修结果说明')
+  const workHours = Number(payload.workHours)
+  if (!Number.isFinite(workHours) || workHours <= 0) throw new Error('维修工时必须大于 0')
+  const images = Array.isArray(payload.images) ? payload.images : []
+  if (!images.length || images.length > 5) throw new Error('每次维修打卡需上传 1-5 张现场照片')
+  if (images.some((image) =>
+    typeof image !== 'string'
+    || !image.startsWith('data:image/')
+    || image.length > 1_500_000,
+  )) {
+    throw new Error('现场照片格式无效或超过 1MB')
+  }
   const added = normalizeConsumedMaterials(payload.consumed)
-  const fixedTools = Array.isArray(order.fixedTools) ? order.fixedTools : []
-  const unconfiguredTool = added.find((item) => !fixedTools.includes(item.material))
-  if (unconfiguredTool) {
-    throw new Error(`「${unconfiguredTool.material}」未配置为该设备的固定维修工具`)
+  const invalidTool = added.find((item) =>
+    !farmMaterials.some((material) => material.name === item.material && material.category === '工具'),
+  )
+  if (invalidTool) {
+    throw new Error(`「${invalidTool.material}」不是已登记的维修工具`)
   }
   // 每次登记只追加本次消耗，避免把历史消耗误判为退回
   const consumedDetail = added.length ? applyConsumedMaterialsDelta([], added) : []
@@ -1192,8 +1321,8 @@ export async function executeDeviceWorkOrderApi(id, payload) {
     order.status = '已完成'
     order.progress = 100
     order.finishTime = stampNow()
-    setDeviceStatusByCode(order.deviceCode || order.device, 'online')
-    pushDeviceLog(order, '完成工单', currentUserName(), remark || '工单已完工')
+    await setMaintenanceDeviceStatus(order.deviceCode || order.device, 'online')
+    pushDeviceLog(order, '完成工单', currentUserName(), remark, { workHours, photos: images })
     if (order.reporter) {
       pushDeviceWorkMessage(order.reporter, '设备维修已完成', `工单 ${order.id}「${order.device}」已维修完成，设备状态已恢复在线。`)
     }
@@ -1204,22 +1333,21 @@ export async function executeDeviceWorkOrderApi(id, payload) {
       '进度更新',
       currentUserName(),
       `${remark ? `${remark}（` : ''}当前进度 ${progress}%${remark ? '）' : ''}`,
+      { workHours, photos: images },
     )
   }
-  persistBiz()
+  await persistBiz()
   return normalizeDeviceOrder(order)
 }
 
-// 工具归还：工具类农资使用后归还入库，同一工具支持分次归还
-// 仅工单负责人、系统管理员与农场管理者可操作，且归还数量不能超过未归还数量
+// 工具归还：仅已完工工单的被指派维修人员可确认归还
 export async function returnDeviceWorkOrderToolsApi(id, payload = {}) {
   await delay()
   const order = findDeviceOrder(id)
   const access = deviceOrderAccess()
   const isOwner = access.isOperator && access.userName && order.assignee === access.userName
-  if (!access.canDispatch && !isOwner) {
-    throw new Error('仅工单负责人、系统管理员或农场管理者可归还工具')
-  }
+  if (!isOwner) throw new Error('仅被指派的维修人员可确认归还工具')
+  if (order.status !== '已完成') throw new Error('维修工单完工后才能归还工具')
   const returnMap = new Map()
   ;(Array.isArray(payload.items) ? payload.items : []).forEach((item) => {
     const name = farmText(item && item.material)
@@ -1271,7 +1399,7 @@ export async function returnDeviceWorkOrderToolsApi(id, payload = {}) {
     currentUserName(),
     `归还 ${summary}，库存已同步回补${remark ? `；${remark}` : ''}`,
   )
-  persistBiz()
+  await persistBiz()
   return normalizeDeviceOrder(order)
 }
 
@@ -1311,6 +1439,7 @@ export async function getDeviceDashboardApi() {
   const scoped = visibleDeviceOrders(access)
   const orders = sortDeviceOrders(scoped).map(normalizeDeviceOrder)
   const devices = await getIotDevicesApi()
+  const maintenanceEquipment = maintenanceDevices(devices)
   const onlineDevices = devices.filter((device) => device.status === 'online').length
   return {
     stats: {
@@ -1321,6 +1450,7 @@ export async function getDeviceDashboardApi() {
       runningOrders: deviceOrderStats(scoped).running,
     },
     devices: devices.map((device) => ({ ...device })),
+    maintenanceDevices: maintenanceEquipment.map((device) => ({ ...device })),
     onlineRate: { ...deviceOnlineRate7d },
     fault: { ...deviceFault7d },
     typeDist: deviceTypeDist.map((i) => ({ ...i })),
@@ -1371,7 +1501,7 @@ export async function toggleStrategyApi(id, enabled) {
   await delay()
   const s = linkageStrategies.find((i) => i.id === id)
   if (s) s.enabled = enabled
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 
@@ -1379,7 +1509,7 @@ export async function toggleSceneTemplateApi(id, enabled) {
   await delay()
   const t = sceneTemplates.find((i) => i.id === id)
   if (t) t.enabled = enabled
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 
@@ -1388,12 +1518,12 @@ export async function saveStrategyApi(payload) {
   if (payload.id) {
     const idx = linkageStrategies.findIndex((s) => s.id === payload.id)
     if (idx > -1) linkageStrategies[idx] = { ...linkageStrategies[idx], ...payload }
-    persistBiz()
+    await persistBiz()
     return { ...linkageStrategies[idx] }
   }
   const record = { ...payload, id: `LS-${String(linkageStrategies.length + 1).padStart(3, '0')}`, lastTrigger: '--' }
   linkageStrategies.push(record)
-  persistBiz()
+  await persistBiz()
   return { ...record }
 }
 
@@ -1401,7 +1531,7 @@ export async function deleteStrategyApi(id) {
   await delay()
   const idx = linkageStrategies.findIndex((s) => s.id === id)
   if (idx > -1) linkageStrategies.splice(idx, 1)
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 
@@ -1414,7 +1544,7 @@ export async function toggleGroupLockApi(id, locked) {
   await delay()
   const g = controlGroups.find((i) => i.id === id)
   if (g) g.locked = locked
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 
@@ -1439,12 +1569,12 @@ export async function saveFormulaApi(payload) {
   if (payload.id) {
     const idx = fertilizerFormulas.findIndex((f) => f.id === payload.id)
     if (idx > -1) fertilizerFormulas[idx] = { ...fertilizerFormulas[idx], ...payload }
-    persistBiz()
+    await persistBiz()
     return { ...fertilizerFormulas[idx] }
   }
   const record = { ...payload, id: `FF-${String(fertilizerFormulas.length + 1).padStart(2, '0')}` }
   fertilizerFormulas.push(record)
-  persistBiz()
+  await persistBiz()
   return { ...record }
 }
 
@@ -1452,7 +1582,7 @@ export async function deleteFormulaApi(id) {
   await delay()
   const idx = fertilizerFormulas.findIndex((f) => f.id === id)
   if (idx > -1) fertilizerFormulas.splice(idx, 1)
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 
@@ -1461,7 +1591,7 @@ export async function applyFormulaApi(machineId, formulaName) {
   const m = fertilizerMachines.find((i) => i.id === machineId)
   if (!m) throw new Error('水肥一体机不存在')
   m.currentFormula = formulaName
-  persistBiz()
+  await persistBiz()
   return { ...m }
 }
 
@@ -1471,7 +1601,7 @@ export async function toggleMachineApi(id, action) {
   if (!m) throw new Error('水肥一体机不存在')
   m.status = action === 'start' ? 'running' : 'stopped'
   if (m.status === 'stopped') m.flowRate = 0
-  persistBiz()
+  await persistBiz()
   return { ...m }
 }
 
@@ -1540,7 +1670,7 @@ export async function confirmAlarmApi(id, operator) {
   alarm.status = '已确认'
   alarm.confirmedBy = operator || '系统管理员'
   alarm.confirmedAt = stampNow()
-  persistBiz()
+  await persistBiz()
   return { ...alarm }
 }
 
@@ -1553,7 +1683,7 @@ export async function handleAlarmApi(id, { operator, note } = {}) {
   alarm.handledBy = operator || '系统管理员'
   alarm.handledAt = stampNow()
   alarm.handleNote = note
-  persistBiz()
+  await persistBiz()
   return { ...alarm }
 }
 
@@ -1564,7 +1694,7 @@ export async function archiveAlarmApi(id, operator) {
   alarm.status = '已归档'
   alarm.archivedBy = operator || '系统管理员'
   alarm.archivedAt = stampNow()
-  persistBiz()
+  await persistBiz()
   return { ...alarm }
 }
 
@@ -1650,7 +1780,7 @@ export async function saveAlarmRuleApi(payload) {
     const idx = alarmRules.findIndex((r) => r.id === payload.id)
     if (idx === -1) throw new Error('告警规则不存在')
     alarmRules[idx] = { ...alarmRules[idx], ...payload, notify: (payload.notify || alarmRules[idx].notify).slice() }
-    persistBiz()
+    await persistBiz()
     return { ...alarmRules[idx] }
   }
   const record = {
@@ -1663,7 +1793,7 @@ export async function saveAlarmRuleApi(payload) {
     lastTriggerTime: '—',
   }
   alarmRules.unshift(record)
-  persistBiz()
+  await persistBiz()
   return { ...record }
 }
 
@@ -1672,7 +1802,7 @@ export async function toggleAlarmRuleApi(id, enabled) {
   const rule = alarmRules.find((r) => r.id === id)
   if (!rule) throw new Error('告警规则不存在')
   rule.enabled = enabled
-  persistBiz()
+  await persistBiz()
   return { ...rule }
 }
 
@@ -1680,7 +1810,7 @@ export async function deleteAlarmRuleApi(id) {
   await delay()
   const idx = alarmRules.findIndex((r) => r.id === id)
   if (idx > -1) alarmRules.splice(idx, 1)
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 
@@ -1730,7 +1860,7 @@ export async function getAlarmStatisticsApi() {
 
 /* ------------------------- 产销对接与订单管理 ------------------------- */
 const roundMoney = (n) => Math.round(n * 100) / 100
-const salesSum = (list, key) => list.reduce((sum, item) => sum + (item[key] || 0), 0)
+const salesSum = (list, key) => list.reduce((sum, item) => sum + (Number(item[key]) || 0), 0)
 
 const findSalesProduct = (id) => salesProducts.find((p) => p.id === id)
 const findSalesCustomer = (id) => salesCustomers.find((c) => c.id === id)
@@ -1764,13 +1894,15 @@ function resolvePlanting(product) {
   }
 }
 
-// 已支付口径：待支付订单不计入销售额、销量与客户采购
+// 仅统计已由业务人员核实到账的订单
 const salesPaidOrders = () => salesOrders.filter((o) => o.status !== '待支付')
 
 const decorateProduct = (product) => {
   const rows = salesPaidOrders().filter((o) => o.productId === product.id)
   return {
     ...product,
+    price: Number(product.price) || 0,
+    stock: Number(product.stock) || 0,
     ...resolvePlanting(product),
     monthSales: salesSum(rows, 'qty'),
     monthAmount: roundMoney(salesSum(rows, 'amount')),
@@ -1783,6 +1915,9 @@ const decorateOrder = (order) => {
   const planting = product ? resolvePlanting(product) : {}
   return {
     ...order,
+    qty: Number(order.qty) || 0,
+    unitPrice: Number(order.unitPrice) || 0,
+    amount: Number(order.amount) || 0,
     customer: customer ? customer.name : order.customer,
     customerLevel: customer ? customer.level : order.customerLevel,
     plotCode: order.plotCode || planting.plotCode || '',
@@ -1851,17 +1986,18 @@ export async function getProductPlotOptionsApi() {
 export async function saveProductApi(payload) {
   await delay()
   const { id, ...data } = payload
+  delete data.plot
   const plot = data.plotCode ? findFarmPlotByCode(data.plotCode) : null
   if (data.plotCode && !plot) throw new Error('种植地块不存在，请重新选择')
   // 地块为主数据源：选定地块后自动带出地块名称、所属园区与种植作物
   Object.assign(data, plot
-    ? { plotCode: plot.plotCode, plot: plot.name, park: plot.location, crop: farmText(data.crop) || plot.crop }
-    : { plot: '', crop: farmText(data.crop) })
+    ? { plotCode: plot.plotCode, park: plot.location, crop: farmText(data.crop) || plot.crop }
+    : { crop: farmText(data.crop) })
   if (id) {
     const idx = salesProducts.findIndex((p) => p.id === id)
     if (idx === -1) throw new Error('农产品不存在')
     salesProducts[idx] = { ...salesProducts[idx], ...data, updateTime: stampNow() }
-    persistBiz()
+    await persistBiz()
     return decorateProduct(salesProducts[idx])
   }
   const max = salesProducts.reduce((m, p) => Math.max(m, Number(p.id.slice(1)) || 0), 0)
@@ -1876,7 +2012,7 @@ export async function saveProductApi(payload) {
     updateTime: stampNow(),
   }
   salesProducts.unshift(record)
-  persistBiz()
+  await persistBiz()
   return decorateProduct(record)
 }
 
@@ -1886,7 +2022,7 @@ export async function toggleProductStatusApi(id, status) {
   if (!product) throw new Error('农产品不存在')
   product.status = status
   product.updateTime = stampNow()
-  persistBiz()
+  await persistBiz()
   return decorateProduct(product)
 }
 
@@ -1898,7 +2034,7 @@ export async function deleteProductApi(id) {
     throw new Error('该农产品已有订单记录，无法删除，可先执行下架')
   }
   salesProducts.splice(idx, 1)
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 
@@ -1931,7 +2067,9 @@ export async function getOrdersApi(params = {}) {
     total,
     stats: {
       pending: salesOrders.filter((o) => o.status === '待支付').length,
+      readyToShip: salesOrders.filter((o) => o.status === '待发货').length,
       shipped: salesOrders.filter((o) => o.status === '已发货').length,
+      awaitingReceipt: salesOrders.filter((o) => o.status === '待确认收货').length,
       finished: salesOrders.filter((o) => o.status === '已完成').length,
       amount: roundMoney(salesSum(paid, 'amount')),
     },
@@ -1974,30 +2112,89 @@ export async function createOrderApi(payload) {
     batchNo: planting.batchNo,
     status: '待支付',
     createTime: stamp.slice(0, 16),
-    payTime: '',
-    shipTime: '',
-    finishTime: '',
+    payTime: null,
+    paymentMethod: null,
+    paymentReference: null,
+    paidBy: null,
+    paymentConfirmedBy: null,
+    shipTime: null,
+    arrivalTime: null,
+    arrivalMarkedBy: null,
+    finishTime: null,
+    receivedBy: null,
+    receiptConfirmedBy: null,
+    receiptRemark: null,
     logisticsCompany: '',
     logisticsNo: '',
     remark: payload.remark || '',
   }
   salesOrders.unshift(record)
-  persistBiz()
+  await persistBiz()
   return { ...record }
+}
+
+export async function deleteOrderApi(id) {
+  await delay()
+  if (!['admin', 'manager', 'sales'].includes(currentUser().roleCode)) {
+    throw new Error('当前账号无权删除订单')
+  }
+  const index = salesOrders.findIndex((order) => String(order.id) === String(id))
+  if (index === -1) throw new Error('订单不存在')
+  const order = salesOrders[index]
+  if (order.status !== '待支付') {
+    throw new Error('仅待支付订单可以删除，已发货或已完成订单需保留记录')
+  }
+  if (salesShipments.some((shipment) =>
+    String(shipment.orderId) === String(order.id) || shipment.orderNo === order.orderNo,
+  )) {
+    throw new Error('该订单已有发货记录，不能删除')
+  }
+  salesOrders.splice(index, 1)
+  await persistBiz()
+  return { success: true }
+}
+
+function assertSalesOrderOperator(action) {
+  if (!['admin', 'manager', 'sales'].includes(currentUser().roleCode)) {
+    throw new Error(`当前账号无权${action}`)
+  }
+}
+
+export async function confirmOrderPaymentApi(id, payload = {}) {
+  await delay(400)
+  assertSalesOrderOperator('确认收款')
+  const order = salesOrders.find((o) => String(o.id) === String(id))
+  if (!order) throw new Error('订单不存在')
+  if (order.status !== '待支付') throw new Error(`当前订单状态为「${order.status}」，不可重复确认收款`)
+
+  const paymentMethod = farmText(payload.paymentMethod)
+  const paymentReference = farmText(payload.paymentReference)
+  if (!paymentMethod) throw new Error('请选择收款方式')
+  if (!paymentReference) throw new Error('请输入收款流水号或收据编号')
+  if (payload.confirmed !== true) throw new Error('请先确认已核实款项到账')
+
+  order.status = '待发货'
+  order.payTime = stampNow().slice(0, 16)
+  order.paymentMethod = paymentMethod
+  order.paymentReference = paymentReference
+  order.paidBy = order.customer
+  order.paymentConfirmedBy = currentUserName()
+  await persistBiz()
+  return decorateOrder(order)
 }
 
 export async function updateOrderStatusApi(id, status, payload = {}) {
   await delay(400)
-  const order = salesOrders.find((o) => o.id === id)
+  assertSalesOrderOperator(status === '已发货' ? '登记发货' : '确认收货')
+  const order = salesOrders.find((o) => String(o.id) === String(id))
   if (!order) throw new Error('订单不存在')
 
   if (status === '已发货') {
-    if (order.status !== '待支付') throw new Error(`当前订单状态为「${order.status}」，不可重复发货`)
+    if (order.status !== '待发货') throw new Error(`当前订单状态为「${order.status}」，只有已确认到账的订单才能发货`)
     const logisticsCompany = (payload.logisticsCompany || '').trim()
     const logisticsNo = (payload.logisticsNo || '').trim()
     if (!logisticsCompany || !logisticsNo) throw new Error('请填写物流公司与物流单号')
     const stamp = stampNow()
-    order.payTime = order.payTime || stamp.slice(0, 16)
     order.shipTime = stamp.slice(0, 16)
     order.logisticsCompany = logisticsCompany
     order.logisticsNo = logisticsNo
@@ -2017,26 +2214,35 @@ export async function updateOrderStatusApi(id, status, payload = {}) {
       status: '运输中',
       receiver: customer ? customer.contact : order.customer,
       address: customer ? customer.address : '',
+      arrivalTime: null,
+      arrivalMarkedBy: null,
       tracking: [{ time: order.shipTime, location: '发货仓库', desc: '已登记发货，等待快递揽收' }],
     })
-    persistBiz()
+    await persistBiz()
     return decorateOrder(order)
   }
 
   if (status === '已完成') {
-    if (order.status !== '已发货') throw new Error(`当前订单状态为「${order.status}」，仅已发货订单可完成`)
+    if (order.status !== '待确认收货') throw new Error(`当前订单状态为「${order.status}」，仅到货待验收订单可确认收货`)
+    if (payload.confirmed !== true) throw new Error('请先确认已与客户核实货物无误')
+    const receivedBy = farmText(payload.receivedBy)
+    if (!receivedBy) throw new Error('请填写实际收货人')
+    const shipment = salesShipments.find((s) => String(s.orderId) === String(order.id))
+    if (!shipment || shipment.status !== '已到货') throw new Error('请先在物流管理中登记到货')
+
+    const stamp = stampNow().slice(0, 16)
     order.status = '已完成'
-    order.finishTime = stampNow().slice(0, 16)
-    const shipment = salesShipments.find((s) => s.orderId === order.id)
-    if (shipment) {
-      shipment.status = '已签收'
-      shipment.tracking.unshift({
-        time: order.finishTime,
-        location: shipment.address || '客户收货地址',
-        desc: '快件已签收，订单交易完成',
-      })
-    }
-    persistBiz()
+    order.finishTime = stamp
+    order.receivedBy = receivedBy
+    order.receiptConfirmedBy = currentUserName()
+    order.receiptRemark = farmText(payload.receiptRemark)
+    shipment.status = '已签收'
+    shipment.tracking.unshift({
+      time: order.finishTime,
+      location: shipment.address || '客户收货地址',
+      desc: `已与客户核实货物无误，由 ${receivedBy} 确认收货`,
+    })
+    await persistBiz()
     return decorateOrder(order)
   }
 
@@ -2045,6 +2251,32 @@ export async function updateOrderStatusApi(id, status, payload = {}) {
 
 export async function shipOrderApi(orderId, payload) {
   return updateOrderStatusApi(orderId, '已发货', payload)
+}
+
+export async function markShipmentArrivedApi(shipmentId, payload = {}) {
+  await delay(300)
+  assertSalesOrderOperator('登记到货')
+  if (payload.confirmed !== true) throw new Error('请先核实包裹已实际到达')
+  const shipment = salesShipments.find((s) => String(s.id) === String(shipmentId))
+  if (!shipment) throw new Error('发货记录不存在')
+  if (shipment.status !== '运输中') throw new Error(`当前物流状态为「${shipment.status}」，不可重复登记到货`)
+  const order = salesOrders.find((o) => String(o.id) === String(shipment.orderId))
+  if (!order || order.status !== '已发货') throw new Error('订单状态不匹配，无法登记到货')
+
+  const stamp = stampNow().slice(0, 16)
+  order.status = '待确认收货'
+  order.arrivalTime = stamp
+  order.arrivalMarkedBy = currentUserName()
+  shipment.status = '已到货'
+  shipment.arrivalTime = stamp
+  shipment.arrivalMarkedBy = currentUserName()
+  shipment.tracking.unshift({
+    time: stamp,
+    location: shipment.address || '客户收货地址',
+    desc: '已核实货物到达，等待客户验收确认',
+  })
+  await persistBiz()
+  return { ...shipment }
 }
 
 export async function getShipmentsApi(params = {}) {
@@ -2080,6 +2312,7 @@ export async function getShipmentsApi(params = {}) {
     stats: {
       total: salesShipments.length,
       shipping: salesShipments.filter((s) => s.status === '运输中').length,
+      arrived: salesShipments.filter((s) => s.status === '已到货').length,
       signed: salesShipments.filter((s) => s.status === '已签收').length,
       abnormal: salesShipments.filter((s) => s.status === '异常').length,
     },
@@ -2145,7 +2378,7 @@ export async function saveCustomerApi(payload) {
     const idx = salesCustomers.findIndex((c) => c.id === id)
     if (idx === -1) throw new Error('客户不存在')
     salesCustomers[idx] = { ...salesCustomers[idx], ...data }
-    persistBiz()
+    await persistBiz()
     return { ...salesCustomers[idx] }
   }
   const max = salesCustomers.reduce((m, c) => Math.max(m, Number(c.id.slice(1)) || 0), 0)
@@ -2158,7 +2391,7 @@ export async function saveCustomerApi(payload) {
     createTime: stampNow(),
   }
   salesCustomers.unshift(record)
-  persistBiz()
+  await persistBiz()
   return { ...record }
 }
 
@@ -2170,7 +2403,7 @@ export async function deleteCustomerApi(id) {
     throw new Error('该客户已有订单记录，无法删除档案')
   }
   salesCustomers.splice(idx, 1)
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 
@@ -2239,9 +2472,6 @@ const farmText = (v) => String(v ?? '').trim()
 
 const findFarmOrder = (id) => farmWorkOrders.find((o) => o.id === Number(id))
 const findFarmMaterial = (id) => farmMaterials.find((m) => m.id === Number(id))
-
-// 工单状态流转：待派单 → 已派单 → 进行中 → 已完成
-const farmOrderFlow = { 待派单: ['已派单'], 已派单: ['进行中'], 进行中: ['已完成'], 已完成: [] }
 
 // 工单可指派人员：同园区（部门）+ 任务专业对口
 function eligibleFarmersForOrder(order) {
@@ -2340,17 +2570,8 @@ function applyConsumedMaterialsDelta(oldList, newList) {
 // 地块档案本地持久化：新增/编辑/删除后落盘，刷新页面仍保留
 const FARM_PLOTS_KEY = 'samp_farm_plots_v1'
 
-const syncFarmPlotsToBackend = debounce(async () => {
-  try { await pushTable('farmPlots', farmPlots) } catch (e) { reportSyncError(e) }
-}, 400)
-
-function persistFarmPlots() {
-  try {
-    localStorage.setItem(FARM_PLOTS_KEY, JSON.stringify(farmPlots))
-  } catch (e) {
-    reportSyncError(e)
-  }
-  syncFarmPlotsToBackend()
+async function persistFarmPlots() {
+  await persistBiz()
 }
 
 ;(function loadFarmPlots() {
@@ -2409,7 +2630,7 @@ export async function saveFarmPlotApi(payload) {
       status: data.status ?? farmPlots[idx].status,
       updateTime: stampNow(),
     }
-    persistFarmPlots()
+    await persistFarmPlots()
     return { ...farmPlots[idx] }
   }
   const code = farmText(data.plotCode)
@@ -2425,7 +2646,7 @@ export async function saveFarmPlotApi(payload) {
   }
   farmPlots.unshift(record)
   farmPlotNameList.push(record.name)
-  persistFarmPlots()
+  await persistFarmPlots()
   return { ...record }
 }
 
@@ -2444,7 +2665,7 @@ export async function deleteFarmPlotApi(id) {
   farmPlots.splice(idx, 1)
   const nameIdx = farmPlotNameList.indexOf(plot.name)
   if (nameIdx > -1) farmPlotNameList.splice(nameIdx, 1)
-  persistFarmPlots()
+  await persistFarmPlots()
   return { success: true }
 }
 
@@ -2582,9 +2803,9 @@ export async function saveFarmPlanApi(payload) {
     if (plantingPlot) {
       plantingPlot.crop = farmText(data.crop)
       plantingPlot.updateTime = stampNow()
-      persistFarmPlots()
+      await persistFarmPlots()
     }
-    persistBiz()
+    await persistBiz()
     return { ...farmPlans[idx], orderNo: synced.order.orderNo, orderStatus: synced.order.status, orderCreated: synced.created }
   }
   const record = {
@@ -2600,9 +2821,9 @@ export async function saveFarmPlanApi(payload) {
   if (plantingPlot) {
     plantingPlot.crop = farmText(data.crop)
     plantingPlot.updateTime = stampNow()
-    persistFarmPlots()
+    await persistFarmPlots()
   }
-  persistBiz()
+  await persistBiz()
   return { ...record, orderNo: synced.order.orderNo, orderStatus: synced.order.status, orderCreated: synced.created }
 }
 
@@ -2623,7 +2844,7 @@ export async function deleteFarmPlanApi(id) {
     removedOrderNo = order.orderNo
   }
   farmPlans.splice(idx, 1)
-  persistBiz()
+  await persistBiz()
   return { success: true, removedOrderNo, keptOrderNo: order && !removedOrderNo ? order.orderNo : '' }
 }
 
@@ -2670,7 +2891,7 @@ export async function createFarmOrderApi(payload) {
     pushAssignMessage(record, autoFarmer)
   }
   farmWorkOrders.unshift(record)
-  persistBiz()
+  await persistBiz()
   return { ...record }
 }
 
@@ -2699,22 +2920,26 @@ export async function assignFarmOrderApi(id, assigneeId) {
   // 向被指派的工作人员推送工单指派站内消息，被指派人登录后即可在站内消息与农事台账中查看
   // 重复指派同一人时不重复推送，避免消息冒泡
   if (prevAssignee !== farmer.name) pushAssignMessage(order, farmer)
-  persistBiz()
+  await persistBiz()
   return { ...order }
 }
 
-export async function updateFarmOrderStatusApi(id, status) {
+export async function startFarmOrderApi(id) {
   await delay(300)
-  assertOrderAdmin()
   const order = findFarmOrder(id)
   if (!order) throw new Error('工单不存在')
-  const allowed = farmOrderFlow[order.status] || []
-  if (!allowed.includes(status)) {
-    throw new Error(`当前工单状态为「${order.status}」，无法流转为「${status}」`)
-  }
-  order.status = status
+  const name = currentUserName()
+  if (!name || order.assignee !== name) throw new Error('仅被指派的执行人可开始该农事工单')
+  if (order.status !== '已派单') throw new Error(`工单当前为「${order.status}」，无法开始执行`)
+  order.status = '进行中'
   order.updateTime = stampNow()
-  persistBiz()
+  const plan = farmPlans.find((item) => Number(item.id) === Number(order.planId))
+  if (plan) {
+    plan.status = '进行中'
+    plan.workOrderStatus = '进行中'
+    plan.updateTime = stampNow()
+  }
+  await persistBiz()
   return { ...order }
 }
 
@@ -2728,7 +2953,7 @@ export async function deleteFarmOrderApi(id) {
     throw new Error('该工单已有农事台账记录，无法删除')
   }
   farmWorkOrders.splice(idx, 1)
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 
@@ -2780,7 +3005,7 @@ export async function markMessagesReadApi(ids) {
   farmWorkMessages.forEach((m) => {
     if (m.recipient === name && (!ids || ids.includes(m.id))) m.read = true
   })
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 
@@ -2890,7 +3115,7 @@ function genFarmHarvestBatchNo() {
   return batchNo
 }
 
-function applyWorkOrderHarvest(record, context, existingRecord = null) {
+async function applyWorkOrderHarvest(record, context, existingRecord = null) {
   const { order, plan, plot, crop, product, quantity } = context
   if (existingRecord?.harvestBatchNo) {
     const batch = farmHarvest.find((item) => item.batchNo === existingRecord.harvestBatchNo)
@@ -2931,7 +3156,6 @@ function applyWorkOrderHarvest(record, context, existingRecord = null) {
   plot.updateTime = stampNow()
   plan.status = '已完成'
   plan.updateTime = stampNow()
-  persistFarmPlots()
 }
 
 export async function saveFarmRecordApi(payload) {
@@ -2971,9 +3195,9 @@ export async function saveFarmRecordApi(payload) {
       images,
       updateTime: stampNow(),
     }
-    if (harvestContext) applyWorkOrderHarvest(updatedRecord, harvestContext, previous)
+    if (harvestContext) await applyWorkOrderHarvest(updatedRecord, harvestContext, previous)
     farmRecords[idx] = updatedRecord
-    persistBiz()
+    await persistBiz()
     return { ...farmRecords[idx], images: images.slice() }
   }
   const worker = canManage ? (data.worker || name) : name
@@ -2981,6 +3205,9 @@ export async function saveFarmRecordApi(payload) {
   const linkedOrder = farmWorkOrders.find((order) => order.orderNo === data.orderNo)
   if (!canManage && (!linkedOrder || linkedOrder.assignee !== name)) {
     throw new Error('只能为指派给本人的农事工单打卡')
+  }
+  if (linkedOrder && linkedOrder.status !== '进行中') {
+    throw new Error('请先由被指派的执行人开始工单，再提交现场打卡')
   }
   if (linkedOrder && (linkedOrder.plot !== data.plot || linkedOrder.taskType !== data.taskType)) {
     throw new Error('地块或任务类型与关联工单不一致')
@@ -2997,11 +3224,11 @@ export async function saveFarmRecordApi(payload) {
     recordTime: stampNow(),
     createTime: stampNow(),
   }
-  if (harvestContext) applyWorkOrderHarvest(record, harvestContext)
+  if (harvestContext) await applyWorkOrderHarvest(record, harvestContext)
   farmRecords.unshift(record)
   // 打卡完成后自动同步农事工单状态，保证工单与台账数据一致
   const syncedOrder = syncOrderStatusByRecord(record)
-  persistBiz()
+  await persistBiz()
   return { ...record, images: images.slice(), orderStatus: syncedOrder ? syncedOrder.status : '' }
 }
 
@@ -3052,12 +3279,12 @@ export async function deleteFarmRecordApi(id) {
       if (plot) {
         plot.crop = harvestBatch.crop
         plot.updateTime = stampNow()
-        persistFarmPlots()
+        await persistFarmPlots()
       }
     }
     rolledBack = order
   }
-  persistBiz()
+  await persistBiz()
   return { success: true, orderNo: order ? order.orderNo : record.orderNo, orderStatus: rolledBack ? rolledBack.status : '' }
 }
 
@@ -3117,7 +3344,7 @@ export async function saveFarmMaterialApi(payload) {
       threshold: Number(data.threshold ?? farmMaterials[idx].threshold),
       updateTime: stampNow(),
     }
-    persistBiz()
+    await persistBiz()
     return { ...farmMaterials[idx] }
   }
   const record = {
@@ -3129,7 +3356,7 @@ export async function saveFarmMaterialApi(payload) {
     updateTime: stampNow(),
   }
   farmMaterials.unshift(record)
-  persistBiz()
+  await persistBiz()
   return { ...record }
 }
 
@@ -3156,7 +3383,7 @@ export async function deleteFarmMaterialApi(id) {
     throw new Error('该工具还有未归还记录，请全部归还后再删除')
   }
   farmMaterials.splice(idx, 1)
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 
@@ -3178,7 +3405,7 @@ export async function adjustFarmStockApi(id, { type, quantity } = {}) {
     throw new Error('不支持的出入库类型')
   }
   material.updateTime = stampNow()
-  persistBiz()
+  await persistBiz()
   return { ...material }
 }
 
@@ -3242,7 +3469,7 @@ export async function saveFarmPurchaseApi(payload) {
       amount,
       updateTime: stampNow(),
     }
-    persistBiz()
+    await persistBiz()
     return { ...farmPurchases[idx], stockAfter: material ? material.stock : null }
   }
   const record = {
@@ -3263,7 +3490,7 @@ export async function saveFarmPurchaseApi(payload) {
     material.updateTime = stampNow()
     stockAfter = material.stock
   }
-  persistBiz()
+  await persistBiz()
   return { ...record, stockAfter }
 }
 
@@ -3284,7 +3511,7 @@ export async function deleteFarmPurchaseApi(id) {
     material.updateTime = stampNow()
   }
   farmPurchases.splice(idx, 1)
-  persistBiz()
+  await persistBiz()
   return { success: true, stockAfter: material ? material.stock : null }
 }
 
@@ -3340,7 +3567,7 @@ export async function saveFarmHarvestApi(payload) {
       quantity: data.quantity === undefined ? farmHarvest[idx].quantity : Number(data.quantity) || 0,
       updateTime: stampNow(),
     }
-    persistBiz()
+    await persistBiz()
     return { ...farmHarvest[idx] }
   }
   const record = {
@@ -3353,7 +3580,7 @@ export async function saveFarmHarvestApi(payload) {
     createTime: stampNow(),
   }
   farmHarvest.unshift(record)
-  persistBiz()
+  await persistBiz()
   return { ...record }
 }
 
@@ -3364,7 +3591,7 @@ export async function deleteFarmHarvestApi(id) {
   if (idx === -1) throw new Error('采收批次不存在')
   if (farmHarvest[idx].orderNo) throw new Error('工单自动生成的采收批次请通过原工单记录删除')
   farmHarvest.splice(idx, 1)
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 
@@ -3460,7 +3687,7 @@ export async function saveKnowledgeExpertApi(payload) {
     const idx = knowledgeExperts.findIndex((e) => e.id === id)
     if (idx === -1) throw new Error('专家不存在')
     knowledgeExperts[idx] = { ...knowledgeExperts[idx], ...data }
-    persistBiz()
+    await persistBiz()
     return decorateExpert(knowledgeExperts[idx])
   }
   const max = knowledgeExperts.reduce((m, e) => Math.max(m, Number(e.id.slice(1)) || 0), 0)
@@ -3475,7 +3702,7 @@ export async function saveKnowledgeExpertApi(payload) {
     joinTime: stampNow(),
   }
   knowledgeExperts.push(record)
-  persistBiz()
+  await persistBiz()
   return decorateExpert(record)
 }
 
@@ -3491,7 +3718,7 @@ export async function auditKnowledgeExpertApi(id, action) {
   } else {
     throw new Error('不支持的审核动作')
   }
-  persistBiz()
+  await persistBiz()
   return decorateExpert(expert)
 }
 
@@ -3503,7 +3730,7 @@ export async function deleteKnowledgeExpertApi(id) {
     throw new Error('该专家已关联知识文章，无法删除')
   }
   knowledgeExperts.splice(idx, 1)
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 
@@ -3545,7 +3772,7 @@ export async function saveKnowledgeArticleApi(payload) {
     if (idx === -1) throw new Error('知识条目不存在')
     const before = { ...knowledgeArticles[idx] }
     knowledgeArticles[idx] = { ...before, ...data }
-    persistBiz()
+    await persistBiz()
     return decorateArticle(knowledgeArticles[idx])
   }
   const max = knowledgeArticles.reduce((m, a) => Math.max(m, Number(a.id.slice(1)) || 0), 0)
@@ -3560,7 +3787,7 @@ export async function saveKnowledgeArticleApi(payload) {
     publishTime: stampNow(),
   }
   knowledgeArticles.unshift(record)
-  persistBiz()
+  await persistBiz()
   return decorateArticle(record)
 }
 
@@ -3578,7 +3805,7 @@ export async function auditKnowledgeArticleApi(id, action, remark = '') {
   } else {
     throw new Error('不支持的审核动作')
   }
-  persistBiz()
+  await persistBiz()
   return decorateArticle(article)
 }
 
@@ -3587,7 +3814,7 @@ export async function deleteKnowledgeArticleApi(id) {
   const idx = knowledgeArticles.findIndex((a) => a.id === id)
   if (idx === -1) throw new Error('知识条目不存在')
   knowledgeArticles.splice(idx, 1)
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 
@@ -3616,7 +3843,7 @@ export async function saveKnowledgeCategoryApi(payload) {
         if (a.category === oldName) a.category = name
       })
     }
-    persistBiz()
+    await persistBiz()
     return { ...knowledgeCategories[idx] }
   }
   const max = knowledgeCategories.reduce((m, c) => Math.max(m, Number(c.id.slice(1)) || 0), 0)
@@ -3627,7 +3854,7 @@ export async function saveKnowledgeCategoryApi(payload) {
     id: `K${String(max + 1).padStart(2, '0')}`,
   }
   knowledgeCategories.push(record)
-  persistBiz()
+  await persistBiz()
   return { ...record }
 }
 
@@ -3641,7 +3868,7 @@ export async function deleteKnowledgeCategoryApi(id) {
     if (a.category === name) a.category = ''
   })
   knowledgeCategories.splice(idx, 1)
-  persistBiz()
+  await persistBiz()
   return { success: true }
 }
 

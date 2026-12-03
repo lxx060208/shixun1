@@ -143,7 +143,6 @@ CREATE TABLE IF NOT EXISTS iotDevices (
   frequency  INT          DEFAULT NULL COMMENT '采集频率（秒）',
   status     VARCHAR(16)   NOT NULL DEFAULT 'online' COMMENT '设备状态 online/offline/fault/maintenance',
   lastOnline DATETIME     DEFAULT NULL COMMENT '最后在线时间',
-  maintenanceTools JSON   DEFAULT NULL COMMENT '设备固定维修工具名称数组',
   PRIMARY KEY (id),
   KEY idx_iotDevices_park (park)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='物联网设备表';
@@ -533,7 +532,7 @@ CREATE TABLE IF NOT EXISTS deviceWorkOrders (
   startTime   DATETIME     DEFAULT NULL COMMENT '开始时间',
   finishTime  DATETIME     DEFAULT NULL COMMENT '完成时间',
   consumed    JSON         DEFAULT NULL COMMENT '消耗物料数组',
-  fixedTools  JSON         DEFAULT NULL COMMENT '该设备固定维修工具名称数组',
+  fixedTools  JSON         DEFAULT NULL COMMENT '按设备类型自动推荐的维修工具名称数组',
   logs        JSON         DEFAULT NULL COMMENT '处理日志数组',
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='设备工单表';
@@ -563,6 +562,9 @@ CREATE TABLE IF NOT EXISTS salesProducts (
   PRIMARY KEY (id),
   KEY idx_salesProducts_park (park)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='农产品表';
+
+ALTER TABLE salesProducts
+  MODIFY COLUMN image MEDIUMTEXT DEFAULT NULL COMMENT '产品图片或 Base64 图片数据';
 
 -- 客户表
 CREATE TABLE IF NOT EXISTS salesCustomers (
@@ -598,11 +600,20 @@ CREATE TABLE IF NOT EXISTS salesOrders (
   crop             VARCHAR(64)   DEFAULT NULL COMMENT '作物（快照）',
   plotOwner        VARCHAR(64)   DEFAULT NULL COMMENT '地块负责人（快照）',
   batchNo          VARCHAR(64)   DEFAULT NULL COMMENT '采收批次（快照）',
-  status           VARCHAR(16)   DEFAULT NULL COMMENT '订单状态 待支付/已发货/已完成',
+  status           VARCHAR(16)   DEFAULT NULL COMMENT '订单状态 待支付/待发货/已发货/待确认收货/已完成',
   createTime       DATETIME      DEFAULT NULL COMMENT '创建时间',
   payTime          DATETIME      DEFAULT NULL COMMENT '支付时间',
+  paymentMethod    VARCHAR(32)   DEFAULT NULL COMMENT '线下收款方式',
+  paymentReference VARCHAR(128)  DEFAULT NULL COMMENT '银行流水号或收据编号',
+  paidBy           VARCHAR(128)  DEFAULT NULL COMMENT '付款客户名称快照',
+  paymentConfirmedBy VARCHAR(64) DEFAULT NULL COMMENT '收款核实人',
   shipTime         DATETIME      DEFAULT NULL COMMENT '发货时间',
+  arrivalTime      DATETIME      DEFAULT NULL COMMENT '到货登记时间',
+  arrivalMarkedBy  VARCHAR(64)   DEFAULT NULL COMMENT '到货核实人',
   finishTime       DATETIME      DEFAULT NULL COMMENT '完成时间',
+  receivedBy       VARCHAR(64)   DEFAULT NULL COMMENT '实际收货人',
+  receiptConfirmedBy VARCHAR(64) DEFAULT NULL COMMENT '收货确认记录人',
+  receiptRemark    VARCHAR(255)  DEFAULT NULL COMMENT '收货验收备注',
   logisticsCompany VARCHAR(64)   DEFAULT NULL COMMENT '物流公司',
   logisticsNo      VARCHAR(64)   DEFAULT NULL COMMENT '运单号',
   remark           VARCHAR(255)  DEFAULT NULL COMMENT '备注',
@@ -626,6 +637,8 @@ CREATE TABLE IF NOT EXISTS salesShipments (
   status           VARCHAR(16)  DEFAULT NULL COMMENT '发货状态',
   receiver         VARCHAR(64)  DEFAULT NULL COMMENT '收货人',
   address          VARCHAR(255) DEFAULT NULL COMMENT '收货地址',
+  arrivalTime      DATETIME     DEFAULT NULL COMMENT '人工核实到货时间',
+  arrivalMarkedBy  VARCHAR(64)  DEFAULT NULL COMMENT '到货核实人',
   tracking         JSON         DEFAULT NULL COMMENT '物流轨迹数组',
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='发货单表';

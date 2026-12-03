@@ -60,18 +60,18 @@ INSERT INTO `operationLogs` (`id`, `username`, `name`, `module`, `operation`, `c
   (4, 'liyunwei', '李运维', '设备控制', '手动控制', '远程启动 3 号大棚水泵', '192.168.2.31', '2026-11-02 15:30:09'),
   (5, 'admin', '兰东凤', '租户管理', '新增租户', '新增租户「花溪生态果园」', '192.168.1.10', '2026-11-02 11:20:47');
 
-INSERT INTO `iotDevices` (`id`, `name`, `type`, `typeName`, `location`, `park`, `frequency`, `status`, `lastOnline`, `maintenanceTools`) VALUES
-  (1001, '空气站-A1', 'air', '空气', '1号温室', 'qs', 30, 'online', '2026-11-05 09:30', NULL),
-  (1002, '土壤墒情-S02', 'soil', '土壤', '东区大田', 'qs', 60, 'online', '2026-11-05 09:28', NULL),
-  (1003, '水质-W3', 'water', '水质', '灌溉蓄水池', 'qs', 120, 'offline', '2026-11-04 18:12', NULL),
-  (1004, '气象站-M1', 'weather', '气象', '园区中心', 'qs', 60, 'online', '2026-11-05 09:31', NULL),
-  (1005, '高清摄像头-C1', 'camera', '视频', '1号温室', 'qs', 0, 'online', '2026-11-05 09:31', NULL),
-  (1006, '空气站-B1', 'air', '空气', '2号温室', 'st', 30, 'online', '2026-11-05 09:25', NULL),
-  (1007, '土壤墒情-S12', 'soil', '土壤', '西区果园', 'st', 60, 'online', '2026-11-05 09:22', NULL),
-  (1008, '气象站-M2', 'weather', '气象', '果园中心', 'st', 60, 'online', '2026-11-05 09:20', NULL),
-  (1009, '水质-W8', 'water', '水质', '稻田蓄水', 'dy', 120, 'offline', '2026-11-04 17:40', NULL),
-  (1010, '气象站-M3', 'weather', '气象', '稻渔片区', 'dy', 60, 'online', '2026-11-05 09:18', NULL),
-  (1011, '高清摄像头-C2', 'camera', '视频', '鱼塘周界', 'dy', 0, 'online', '2026-11-05 09:18', NULL);
+INSERT INTO `iotDevices` (`id`, `name`, `type`, `typeName`, `location`, `park`, `frequency`, `status`, `lastOnline`) VALUES
+  (1001, '空气站-A1', 'air', '空气', '1号温室', 'qs', 30, 'online', '2026-11-05 09:30'),
+  (1002, '土壤墒情-S02', 'soil', '土壤', '东区大田', 'qs', 60, 'online', '2026-11-05 09:28'),
+  (1003, '水质-W3', 'water', '水质', '灌溉蓄水池', 'qs', 120, 'offline', '2026-11-04 18:12'),
+  (1004, '气象站-M1', 'weather', '气象', '园区中心', 'qs', 60, 'online', '2026-11-05 09:31'),
+  (1005, '高清摄像头-C1', 'camera', '视频', '1号温室', 'qs', 0, 'online', '2026-11-05 09:31'),
+  (1006, '空气站-B1', 'air', '空气', '2号温室', 'st', 30, 'online', '2026-11-05 09:25'),
+  (1007, '土壤墒情-S12', 'soil', '土壤', '西区果园', 'st', 60, 'online', '2026-11-05 09:22'),
+  (1008, '气象站-M2', 'weather', '气象', '果园中心', 'st', 60, 'online', '2026-11-05 09:20'),
+  (1009, '水质-W8', 'water', '水质', '稻田蓄水', 'dy', 120, 'offline', '2026-11-04 17:40'),
+  (1010, '气象站-M3', 'weather', '气象', '稻渔片区', 'dy', 60, 'online', '2026-11-05 09:18'),
+  (1011, '高清摄像头-C2', 'camera', '视频', '鱼塘周界', 'dy', 0, 'online', '2026-11-05 09:18');
 
 INSERT INTO `controlDeviceGroups` (`park`, `devices`) VALUES
   ('南山智慧农业示范园', '[{"id":"D-NS-101","name":"1 号大棚水泵","type":"水泵","location":"1 号大棚","status":"running","power":3.5,"icon":"Pouring"},{"id":"D-NS-102","name":"1 号大棚风机","type":"风机","location":"1 号大棚","status":"stopped","power":1.8,"icon":"WindPower"},{"id":"D-NS-103","name":"1 号大棚卷帘","type":"卷帘","location":"1 号大棚","status":"running","power":0.8,"icon":"Switch"},{"id":"D-NS-104","name":"1 号大棚补光灯","type":"补光灯","location":"1 号大棚","status":"stopped","power":2,"icon":"Sunny"},{"id":"D-NS-201","name":"2 号大棚水泵","type":"水泵","location":"2 号大棚","status":"stopped","power":3.5,"icon":"Pouring"},{"id":"D-NS-202","name":"2 号大棚风机","type":"风机","location":"2 号大棚","status":"running","power":1.8,"icon":"WindPower","alarm":"电流异常"},{"id":"D-NS-203","name":"2 号大棚卷帘","type":"卷帘","location":"2 号大棚","status":"running","power":0.8,"icon":"Switch"},{"id":"D-NS-204","name":"2 号大棚补光灯","type":"补光灯","location":"2 号大棚","status":"running","power":2,"icon":"Sunny"},{"id":"D-NS-301","name":"3 号大棚水泵","type":"水泵","location":"3 号大棚","status":"offline","power":3.5,"icon":"Pouring","alarm":"设备离线"},{"id":"D-NS-302","name":"3 号大棚风机","type":"风机","location":"3 号大棚","status":"stopped","power":1.8,"icon":"WindPower"},{"id":"D-NS-303","name":"3 号大棚卷帘","type":"卷帘","location":"3 号大棚","status":"stopped","power":0.8,"icon":"Switch"},{"id":"D-NS-304","name":"3 号大棚补光灯","type":"补光灯","location":"3 号大棚","status":"stopped","power":2,"icon":"Sunny"},{"id":"D-NS-B01","name":"B-01 增氧机","type":"增氧机","location":"B-01 水产区","status":"running","power":2.2,"icon":"Ship"}]'),

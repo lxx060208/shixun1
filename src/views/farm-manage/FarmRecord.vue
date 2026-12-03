@@ -1,7 +1,7 @@
 <script setup>
 import { reactive, ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getFarmRecordsApi, saveFarmRecordApi, deleteFarmRecordApi, getMyFarmOrdersApi, getFarmMaterialsApi } from '@/api'
+import { getFarmRecordsApi, saveFarmRecordApi, deleteFarmRecordApi, getMyFarmOrdersApi, getFarmMaterialsApi, startFarmOrderApi } from '@/api'
 import { farmOperationTypes, farmPlotNameList, farmers } from '@/api/mock'
 import { useAuthStore } from '@/stores/auth'
 
@@ -181,6 +181,10 @@ function handleMyOrderSizeChange(s) {
 
 // 依据工单信息预填打卡表单，便于被指派人直接执行并回填台账
 function punchFromOrder(row) {
+  if (row.status !== '进行中') {
+    ElMessage.warning('请先开始执行该农事工单，再提交现场打卡')
+    return
+  }
   resetForm()
   Object.assign(form, {
     orderNo: row.orderNo,
@@ -191,6 +195,16 @@ function punchFromOrder(row) {
   })
   ElMessage.success('已带入工单信息，请补充工时与现场照片后提交')
   punchRef.value?.$el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+async function startFromOrder(row) {
+  try {
+    await startFarmOrderApi(row.id)
+    ElMessage.success(`已开始执行「${row.orderNo}」`)
+    await loadMyOrders()
+  } catch (e) {
+    ElMessage.error(e.message || '开始执行失败')
+  }
 }
 
 async function load() {
@@ -431,9 +445,27 @@ onBeforeUnmount(() => {
             <el-tag v-else type="info" size="small" effect="plain">未打卡</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="100" align="center" fixed="right">
+        <el-table-column label="操作" width="130" align="center" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="punchFromOrder(row)">{{ row.recorded ? '再打卡' : '去打卡' }}</el-button>
+            <el-button
+              v-if="row.status === '已派单'"
+              link
+              type="primary"
+              size="small"
+              @click="startFromOrder(row)"
+            >
+              开始执行
+            </el-button>
+            <el-button
+              v-else-if="row.status === '进行中'"
+              link
+              type="primary"
+              size="small"
+              @click="punchFromOrder(row)"
+            >
+              {{ row.recorded ? '继续打卡' : '现场打卡' }}
+            </el-button>
+            <span v-else class="text-muted">已完成</span>
           </template>
         </el-table-column>
       </el-table>

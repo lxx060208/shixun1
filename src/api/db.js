@@ -19,7 +19,7 @@ import {
   notificationsDefaults as seedNotifications,
   rolePermissions as seedRolePermissions,
 } from './mock'
-import { pushTable, debounce, reportSyncError } from './sync'
+import { pushTable, reportSyncError, isHydrated, withSyncWrite } from './sync'
 
 export const DB_KEY = 'samp_db_v1'
 
@@ -91,40 +91,58 @@ export const operationLogs = db.operationLogs
 export const notifications = db.notifications
 export const rolePermissions = db.rolePermissions
 
-// 整库落盘（每个写操作后调用）
-export function persist() {
+function persistLocal() {
   localStorage.setItem(DB_KEY, JSON.stringify(db))
-  syncDbToBackend()
 }
 
-// 把核心 7 张表防抖推送到后端（MySQL 持久化）
-const syncDbToBackend = debounce(async () => {
+let dbSyncInFlight = null
+
+async function syncDbToBackend() {
+  if (!isHydrated()) throw new Error('数据库尚未完成加载，请稍后重试')
+  let roleCode = ''
   try {
-    let roleCode = ''
-    try {
-      roleCode = JSON.parse(localStorage.getItem('samp_user') || 'null')?.roleCode || ''
-    } catch (error) {
-      console.warn('[db] 登录用户解析失败，跳过数据同步', error)
-      return
-    }
-    const writes = roleCode === 'admin'
-      ? [
-          pushTable('users', db.users),
-          pushTable('roles', db.roles),
-          pushTable('tenants', db.tenants),
-          pushTable('loginLogs', db.loginLogs),
-          pushTable('operationLogs', db.operationLogs),
-          pushTable('notifications', [{ id: 1, ...db.notifications }]),
-          pushTable('rolePermissions', Object.entries(db.rolePermissions).map(([roleCode, permissionKeys]) => ({ roleCode, permissionKeys }))),
-        ]
-      : roleCode === 'manager'
-        ? [pushTable('notifications', [{ id: 1, ...db.notifications }])]
-        : []
-    await Promise.all(writes)
+    roleCode = JSON.parse(localStorage.getItem('samp_user') || 'null')?.roleCode || ''
+  } catch (error) {
+    throw new Error('登录状态读取失败，系统数据未保存')
+  }
+  if (!roleCode) throw new Error('登录状态已失效，系统数据未保存')
+
+  const writes = roleCode === 'admin'
+    ? [
+        pushTable('users', db.users),
+        pushTable('roles', db.roles),
+        pushTable('tenants', db.tenants),
+        pushTable('loginLogs', db.loginLogs),
+        pushTable('operationLogs', db.operationLogs),
+        pushTable('notifications', [{ id: 1, ...db.notifications }]),
+        pushTable('rolePermissions', Object.entries(db.rolePermissions).map(([code, permissionKeys]) => ({ roleCode: code, permissionKeys }))),
+      ]
+    : roleCode === 'manager'
+      ? [pushTable('notifications', [{ id: 1, ...db.notifications }])]
+      : []
+  if (!writes.length) throw new Error(`当前账号（${roleCode}）无权保存系统设置`)
+  await Promise.all(writes)
+}
+
+// 整库落盘并等待 MySQL 确认，避免界面先提示成功而数据库写入仍在防抖队列中。
+export async function persist() {
+  persistLocal()
+  if (dbSyncInFlight) {
+    return withSyncWrite(async () => {
+      await dbSyncInFlight
+      return syncDbToBackend()
+    })
+  }
+  dbSyncInFlight = withSyncWrite(syncDbToBackend)
+  try {
+    await dbSyncInFlight
   } catch (e) {
     reportSyncError(e)
+    throw e
+  } finally {
+    dbSyncInFlight = null
   }
-}, 400)
+}
 
 // 从后端拉取数据并覆盖本地内存（原地替换，保持已导出的引用不变）
 export function hydrateDb(data) {
@@ -150,8 +168,8 @@ export function hydrateDb(data) {
   }
 }
 
-// 首次加载即落盘，确保数据库在本地被物化（后续读取由持久化结果承担）
-persist()
+// 首次加载仅写入本地缓存；MySQL 快照完成后再允许业务变更触发远端写入。
+persistLocal()
 
 // 重置数据库：清空本地数据并刷新，下次启动以种子数据重新建库
 export function resetDB() {

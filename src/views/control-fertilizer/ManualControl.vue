@@ -45,12 +45,13 @@ function statusInfo(status) {
     running: { text: '运行中', type: 'success', color: '#2f9e44' },
     stopped: { text: '已停止', type: 'info', color: '#868e96' },
     offline: { text: '离线', type: 'danger', color: '#e03131' },
+    maintenance: { text: '维修中', type: 'warning', color: '#e8590c' },
   }[status]
 }
 
 async function toggleDevice(device) {
-  if (device.status === 'offline') {
-    ElMessage.warning(`「${device.name}」当前离线，无法控制`)
+  if (device.status === 'offline' || device.status === 'maintenance') {
+    ElMessage.warning(`「${device.name}」当前${device.status === 'maintenance' ? '正在维修' : '离线'}，无法控制`)
     return
   }
   const action = device.status === 'running' ? 'stop' : 'start'
@@ -165,11 +166,11 @@ onMounted(async () => {
               :type="device.status === 'running' ? 'danger' : 'success'"
               size="small"
               class="control-btn"
-              :disabled="device.status === 'offline'"
+              :disabled="device.status === 'offline' || device.status === 'maintenance'"
               :loading="pendingMap[device.id]"
               @click="toggleDevice(device)"
             >
-              {{ device.status === 'running' ? '停止' : '启动' }}
+              {{ device.status === 'maintenance' ? '维修中' : device.status === 'running' ? '停止' : '启动' }}
             </el-button>
           </el-card>
         </el-col>

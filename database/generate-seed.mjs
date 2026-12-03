@@ -92,7 +92,7 @@ out.push(buildInsert('operationLogs', ['id', 'username', 'name', 'module', 'oper
 // ============================================================
 // 二、物联网感知与远程控制域
 // ============================================================
-out.push(buildInsert('iotDevices', ['id', 'name', 'type', 'typeName', 'location', 'park', 'frequency', 'status', 'lastOnline', 'maintenanceTools'], await iot.getDevicesApi()))
+out.push(buildInsert('iotDevices', ['id', 'name', 'type', 'typeName', 'location', 'park', 'frequency', 'status', 'lastOnline'], await iot.getDevicesApi()))
 out.push(buildInsert('controlDeviceGroups', ['park', 'devices'], mock.controlDeviceGroups))
 out.push(buildInsert('linkageStrategies', ['id', 'name', 'target', 'enabled', 'logic', 'conditions', 'action', 'lastTrigger'], mock.linkageStrategies))
 out.push(buildInsert('sceneTemplates', ['id', 'name', 'description', 'devices', 'enabled'], mock.sceneTemplates))

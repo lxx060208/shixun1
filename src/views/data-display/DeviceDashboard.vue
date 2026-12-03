@@ -11,7 +11,6 @@ import {
   executeDeviceWorkOrderApi,
   returnDeviceWorkOrderToolsApi,
   reportDeviceFaultApi,
-  saveDeviceMaintenanceToolsApi,
   getFarmMaterialsApi,
 } from '@/api'
 
@@ -69,12 +68,26 @@ function deviceStatus(deviceCode, deviceName) {
   const device = deviceOptions.value.find((item) =>
     String(item.id) === String(deviceCode) || item.name === deviceName,
   )
-  const labels = { online: '在线', offline: '掉线', fault: '故障', maintenance: '维修中' }
+  const labels = {
+    online: '在线',
+    offline: '掉线',
+    fault: '故障',
+    maintenance: '维修中',
+    running: '运行中',
+    stopped: '已停止',
+  }
   return labels[device?.status] || '未知'
 }
 
 function deviceStatusType(status) {
-  return { 在线: 'success', 掉线: 'info', 故障: 'danger', 维修中: 'warning' }[status] || 'info'
+  return {
+    在线: 'success',
+    运行中: 'success',
+    已停止: 'info',
+    掉线: 'info',
+    故障: 'danger',
+    维修中: 'warning',
+  }[status] || 'info'
 }
 
 function typeTag(t) {
@@ -101,13 +114,10 @@ function canExecuteRow(row) {
   return access.roleCode === 'operator' && !!access.userName && row.assignee === access.userName
 }
 
-// 工具归还权限：管理员/农场管理者，或该工单负责人
+// 工具归还权限：仅限已指派的运维人员本人
 function canReturnRow(row) {
   if (!row) return false
-  return (
-    access.canDispatch ||
-    (access.roleCode === 'operator' && !!access.userName && row.assignee === access.userName)
-  )
+  return access.roleCode === 'operator' && !!access.userName && row.assignee === access.userName
 }
 
 function applyPermissions(permissions) {
@@ -200,7 +210,7 @@ async function loadOrders() {
 
 async function loadDashboard() {
   pageData = await getDeviceDashboardApi()
-  deviceOptions.value = pageData.devices || []
+  deviceOptions.value = pageData.maintenanceDevices || pageData.devices || []
   buildStatCards()
 }
 
@@ -290,45 +300,6 @@ async function submitFaultReport() {
   }
 }
 
-/* ------------------------- 固定维修工具配置 ------------------------- */
-const toolsVisible = ref(false)
-const savingTools = ref(false)
-const toolsForm = reactive({ deviceId: '', tools: [] })
-const fixedToolOptions = computed(() => materialOptions.value.filter((item) => item.category === '工具'))
-
-function openToolsConfig() {
-  const device = deviceOptions.value.find((item) => String(item.id) === String(toolsForm.deviceId))
-    || deviceOptions.value[0]
-  Object.assign(toolsForm, {
-    deviceId: device ? String(device.id) : '',
-    tools: device && Array.isArray(device.maintenanceTools) ? device.maintenanceTools.slice() : [],
-  })
-  toolsVisible.value = true
-}
-
-function selectToolsDevice(id) {
-  const device = deviceOptions.value.find((item) => String(item.id) === String(id))
-  toolsForm.tools = device && Array.isArray(device.maintenanceTools) ? device.maintenanceTools.slice() : []
-}
-
-async function submitToolsConfig() {
-  if (!toolsForm.deviceId) {
-    ElMessage.warning('请选择设备')
-    return
-  }
-  savingTools.value = true
-  try {
-    await saveDeviceMaintenanceToolsApi(toolsForm.deviceId, toolsForm.tools)
-    toolsVisible.value = false
-    ElMessage.success('设备固定维修工具已保存')
-    await Promise.all([loadDashboard(), loadOrders()])
-  } catch (e) {
-    ElMessage.error(e.message || '保存工具配置失败')
-  } finally {
-    savingTools.value = false
-  }
-}
-
 /* ------------------------- 派发工单 ------------------------- */
 const dispatchVisible = ref(false)
 const dispatching = ref(false)
@@ -392,8 +363,11 @@ async function handleStart(row) {
 const executeVisible = ref(false)
 const executing = ref(false)
 const executeOrder = ref(null)
-const executeForm = reactive({ progress: 10, remark: '', consumed: [] })
+const executeForm = reactive({ progress: 10, workHours: 1, remark: '', consumed: [] })
 const materialOptions = ref([])
+const repairPhotos = ref([])
+const previewVisible = ref(false)
+const previewUrl = ref('')
 const materialMap = computed(() => {
   const map = {}
   materialOptions.value.forEach((m) => {
@@ -401,18 +375,21 @@ const materialMap = computed(() => {
   })
   return map
 })
-const allowedMaterials = computed(() => {
-  const names = executeOrder.value?.fixedTools || []
-  return materialOptions.value.filter((item) => names.includes(item.name))
-})
-// 维修工具/耗材按分类分组，默认只看「工具」一类
+const repairTools = computed(() => materialOptions.value.filter((item) => item.category === '工具'))
+const inStockRepairTools = computed(() => repairTools.value.filter((item) => Number(item.stock) > 0))
+const recommendedTools = computed(() => executeOrder.value?.fixedTools || [])
 const materialGroups = computed(() => {
-  const groups = new Map()
-  allowedMaterials.value.forEach((m) => {
-    if (!groups.has(m.category)) groups.set(m.category, [])
-    groups.get(m.category).push(m)
-  })
-  return [...groups.entries()].map(([category, list]) => ({ category, list }))
+  const recommendedNames = recommendedTools.value
+  const recommended = repairTools.value
+    .filter((item) => recommendedNames.includes(item.name))
+    .map((item) => ({ ...item, recommended: true }))
+  const otherTools = repairTools.value
+    .filter((item) => !recommendedNames.includes(item.name))
+    .map((item) => ({ ...item, recommended: false }))
+  return [
+    { category: '设备推荐工具', list: recommended },
+    { category: '其他库存工具', list: otherTools },
+  ].filter((group) => group.list.length)
 })
 
 async function loadMaterialOptions() {
@@ -420,7 +397,7 @@ async function loadMaterialOptions() {
     const res = await getFarmMaterialsApi({ page: 1, pageSize: 999 })
     materialOptions.value = res.list
   } catch (e) {
-    /* 物资加载失败不阻断执行登记 */
+    ElMessage.error(e.message || '维修工具库存加载失败')
   }
 }
 
@@ -451,8 +428,10 @@ const consumedPreview = computed(() =>
 function openExecute(row) {
   executeOrder.value = row
   executeForm.progress = Math.max(Number(row.progress) || 0, 20)
+  executeForm.workHours = 1
   executeForm.remark = ''
   executeForm.consumed = [{ material: '', quantity: 1 }]
+  repairPhotos.value = []
   executeVisible.value = true
 }
 
@@ -460,8 +439,40 @@ function setProgress(v) {
   executeForm.progress = v
 }
 
+function onRepairPhotoChange(uploadFile, fileList) {
+  const raw = uploadFile.raw
+  if (!raw) return
+  if (raw.size > 1024 * 1024) {
+    repairPhotos.value = fileList.filter((file) => file.uid !== uploadFile.uid)
+    ElMessage.warning('现场照片请控制在 1MB 以内')
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = (event) => {
+    uploadFile.url = event.target.result
+  }
+  reader.readAsDataURL(raw)
+}
+
+function onRepairPhotoPreview(uploadFile) {
+  previewUrl.value = uploadFile.url
+  previewVisible.value = true
+}
+
+function onRepairPhotoExceed() {
+  ElMessage.warning('每次维修打卡最多上传 5 张现场照片')
+}
+
 async function submitExecute() {
   if (!executeOrder.value) return
+  if (!Number.isFinite(Number(executeForm.workHours)) || Number(executeForm.workHours) <= 0) {
+    ElMessage.warning('请输入有效维修工时')
+    return
+  }
+  if (!repairPhotos.value.length || repairPhotos.value.some((file) => !file.url)) {
+    ElMessage.warning('请上传至少一张已读取完成的现场照片')
+    return
+  }
   if (executeForm.progress === 100 && !executeForm.remark.trim()) {
     ElMessage.warning('完工时请填写维修结果说明')
     return
@@ -471,15 +482,16 @@ async function submitExecute() {
     const consumed = executeForm.consumed.filter((c) => c.material && Number(c.quantity) > 0)
     const order = await executeDeviceWorkOrderApi(executeOrder.value.id, {
       progress: executeForm.progress,
+      workHours: Number(executeForm.workHours),
       remark: executeForm.remark,
       consumed,
+      images: repairPhotos.value.map((file) => file.url),
     })
     executeVisible.value = false
     ElMessage.success(order.status === '已完成' ? '工单已完工，消耗工具已出库，请及时归还工具' : `进度已更新至 ${order.progress}%`)
     await loadOrders()
     await loadDashboard()
-    // 刷新库存，避免再次登记时显示旧库存
-    loadMaterialOptions()
+    await loadMaterialOptions()
   } catch (e) {
     ElMessage.error(e.message || '提交失败')
   } finally {
@@ -543,7 +555,7 @@ const detailConsumed = computed(() => {
 
 // 归还权限：工单负责人、系统管理员与农场管理者
 function canReturnTools() {
-  return canReturnRow(detail.value)
+  return detail.value?.status === '已完成' && canReturnRow(detail.value)
 }
 
 const returnStockPreview = computed(() => {
@@ -578,8 +590,7 @@ async function submitReturnTool() {
     detail.value = updated
     returnVisible.value = false
     ElMessage.success('工具已归还，农资库存已同步回补')
-    await loadOrders()
-    loadMaterialOptions()
+    await Promise.all([loadOrders(), loadMaterialOptions()])
   } catch (e) {
     ElMessage.error(e.message || '归还失败')
   } finally {
@@ -619,7 +630,7 @@ onMounted(async () => {
   maintainers.value = res.maintainers
   applyPermissions(res.permissions)
   pageData = page
-  deviceOptions.value = page.devices || []
+  deviceOptions.value = page.maintenanceDevices || page.devices || []
   buildStatCards()
   loading.value = false
   initOnlineChart()
@@ -693,9 +704,6 @@ onBeforeUnmount(() => {
             <el-button type="warning" plain @click="openFaultReport">
               <el-icon><WarningFilled /></el-icon>
               <span>上报故障</span>
-            </el-button>
-            <el-button v-if="access.canDispatch" type="success" plain @click="openToolsConfig">
-              固定维修工具
             </el-button>
             <el-button v-if="access.canCreate" type="primary" @click="openCreate">
               <el-icon><Plus /></el-icon>
@@ -881,27 +889,6 @@ onBeforeUnmount(() => {
       </template>
     </el-dialog>
 
-    <!-- 固定维修工具配置 -->
-    <el-dialog v-model="toolsVisible" title="配置设备固定维修工具" width="560px" destroy-on-close>
-      <el-form label-width="100px">
-        <el-form-item label="设备">
-          <el-select v-model="toolsForm.deviceId" filterable style="width: 100%" @change="selectToolsDevice">
-            <el-option v-for="device in deviceOptions" :key="device.id" :label="device.name" :value="String(device.id)" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="固定工具">
-          <el-select v-model="toolsForm.tools" multiple filterable placeholder="选择维修该设备允许领用的工具" style="width: 100%">
-            <el-option v-for="item in fixedToolOptions" :key="item.id" :label="`${item.name}（库存 ${item.stock}${item.unit}）`" :value="item.name" />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <div class="scope-tip">维修执行时只可领用这里配置的工具；领用会扣减库存，归还后回补。</div>
-      <template #footer>
-        <el-button @click="toolsVisible = false">取消</el-button>
-        <el-button type="primary" :loading="savingTools" @click="submitToolsConfig">保存配置</el-button>
-      </template>
-    </el-dialog>
-
     <!-- 新建工单 -->
     <el-dialog v-model="createVisible" title="新建运维工单" width="620px" destroy-on-close>
       <el-form ref="createRef" :model="createForm" :rules="createRules" label-width="96px">
@@ -1031,14 +1018,18 @@ onBeforeUnmount(() => {
             <el-button size="small" type="success" round plain @click="setProgress(100)">完工 100%</el-button>
           </div>
         </el-form-item>
+        <el-form-item label="维修工时">
+          <el-input-number v-model="executeForm.workHours" :min="0.5" :step="0.5" :precision="1" controls-position="right" />
+          <span class="consume-unit">小时</span>
+        </el-form-item>
         <el-form-item label="领用工具">
           <div class="consume-head">
-            <el-button size="small" type="primary" plain :disabled="!allowedMaterials.length" @click="addConsumption">添加一行</el-button>
-            <span class="consume-tip">仅可领用该设备配置的固定维修工具；提交后自动出库，维修完成后归还回库。</span>
+            <el-button size="small" type="primary" plain :disabled="!inStockRepairTools.length" @click="addConsumption">添加一行</el-button>
+            <span class="consume-tip">工具按设备类型自动推荐，也可自行选择其他有库存的维修工具；提交后自动扣减库存。</span>
           </div>
           <el-alert
-            v-if="!allowedMaterials.length"
-            title="该设备尚未配置固定维修工具，请联系管理员配置后再领用工具。"
+            v-if="!inStockRepairTools.length"
+            title="当前没有可领用的维修工具，请先在农资库存中补充工具。"
             type="warning"
             :closable="false"
             show-icon
@@ -1049,7 +1040,7 @@ onBeforeUnmount(() => {
                 <el-option
                   v-for="m in g.list"
                   :key="m.name"
-                  :label="`${m.name}（库存 ${m.stock}${m.unit}）`"
+                  :label="`${m.name}${m.recommended ? '（设备推荐）' : ''}（库存 ${m.stock}${m.unit}）`"
                   :value="m.name"
                   :disabled="Number(m.stock) <= 0"
                 />
@@ -1060,6 +1051,21 @@ onBeforeUnmount(() => {
             <el-button link type="danger" @click="removeConsumption(i)">移除</el-button>
           </div>
           <div v-if="consumedPreview" class="consume-preview">本次领用：{{ consumedPreview }}</div>
+        </el-form-item>
+        <el-form-item label="现场照片">
+          <el-upload
+            v-model:file-list="repairPhotos"
+            list-type="picture-card"
+            accept="image/*"
+            :auto-upload="false"
+            :limit="5"
+            :on-change="onRepairPhotoChange"
+            :on-preview="onRepairPhotoPreview"
+            :on-exceed="onRepairPhotoExceed"
+          >
+            <el-icon><Plus /></el-icon>
+          </el-upload>
+          <div class="consume-tip">维修打卡需上传现场照片（最多 5 张，每张不超过 1MB）；完工时必须填写维修结果。</div>
         </el-form-item>
         <el-form-item label="执行说明">
           <el-input
@@ -1147,6 +1153,10 @@ onBeforeUnmount(() => {
                 <el-tag v-else-if="row.returnable && row.remaining === 0" size="small" type="success" effect="plain">
                   已归还
                 </el-tag>
+                <span v-else-if="row.returnable && detail.status !== '已完成'" class="text-muted">
+                  完工后由负责人归还
+                </span>
+                <span v-else-if="row.returnable" class="text-muted">待负责人确认归还</span>
                 <span v-else class="text-muted">耗材</span>
               </template>
             </el-table-column>
@@ -1169,6 +1179,18 @@ onBeforeUnmount(() => {
                 <span class="log-op">{{ log.operator }}</span>
               </div>
               <div v-if="log.remark" class="log-remark">{{ log.remark }}</div>
+              <div v-if="log.workHours" class="log-remark">本次工时：{{ log.workHours }} 小时</div>
+              <div v-if="log.photos?.length" class="repair-log-photos">
+                <el-image
+                  v-for="(photo, photoIndex) in log.photos"
+                  :key="photoIndex"
+                  :src="photo"
+                  :preview-src-list="log.photos"
+                  :initial-index="photoIndex"
+                  fit="cover"
+                  class="repair-log-photo"
+                />
+              </div>
             </el-timeline-item>
           </el-timeline>
         </div>
@@ -1199,6 +1221,10 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </el-drawer>
+
+    <el-dialog v-model="previewVisible" title="维修现场照片" width="560px">
+      <el-image :src="previewUrl" fit="contain" class="repair-photo-preview" />
+    </el-dialog>
 
     <!-- 工具归还 -->
     <el-dialog v-model="returnVisible" title="归还维修工具" width="460px" destroy-on-close>
@@ -1267,6 +1293,25 @@ onBeforeUnmount(() => {
 .stat-label {
   font-size: 13px;
   color: #868e96;
+}
+
+.repair-log-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.repair-log-photo {
+  width: 72px;
+  height: 72px;
+  border-radius: 6px;
+}
+
+.repair-photo-preview {
+  display: block;
+  width: 100%;
+  max-height: 65vh;
 }
 
 .stat-value {
