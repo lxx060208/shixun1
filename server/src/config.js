@@ -16,7 +16,7 @@ const pool = mysql.createPool({
 })
 
 export const JWT_SECRET = process.env.JWT_SECRET || 'samp_dev_secret_change_me'
-export const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d'
+export const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || process.env.JWT_EXPIRES || '7d'
 export const PORT = Number(process.env.PORT || 3000)
 
 export default pool

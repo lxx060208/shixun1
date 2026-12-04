@@ -160,6 +160,9 @@ export const useAuthStore = defineStore('auth', () => {
         }
       }
     })
+    window.addEventListener('samp:unauthorized', () => {
+      logout()
+    })
   }
 
   return {

@@ -491,7 +491,16 @@ export async function resetPasswordApi({ username, phone, newPassword }) {
 
 /* ------------------------- 个人中心 ------------------------- */
 export async function updateProfileApi(payload) {
+  if (__USE_REMOTE) {
+    const updated = await request.patch('/auth/profile', payload)
+    const user = users.find((u) => u.id === payload.id)
+    if (user) Object.assign(user, updated)
+    await persistBiz(false)
+    return stripPassword(updated)
+  }
+
   await delay()
+  const updated = { ...payload }
   const user = users.find((u) => u.id === payload.id)
   if (user) {
     Object.assign(user, updated)
@@ -516,7 +525,6 @@ export async function changePasswordApi({ id, oldPassword, newPassword }) {
   if (classes < 3) throw new Error('新密码强度不足：至少包含小写字母、大写字母、数字、特殊符号中的 3 类')
 
   await withSyncWrite(() => request.post('/auth/change-password', { oldPassword, newPassword }))
-  const user = users.find((u) => u.id === id)
   if (user) {
     user.passwordChangedAt = Date.now()
     user.mustChangePassword = false
@@ -525,15 +533,48 @@ export async function changePasswordApi({ id, oldPassword, newPassword }) {
 }
 
 export async function getNotificationsApi() {
-  if (__USE_REMOTE && __remote.getNotificationsApi) return __remote.getNotificationsApi();
-  if (__USE_REMOTE && __remote.getNotificationsApi) return __remote.getNotificationsApi();
+  if (__USE_REMOTE) {
+    const rows = await request.get('/data/notifications')
+    const row = Array.isArray(rows) ? rows[0] : null
+    if (!row) throw new Error('通知设置不存在')
+    const data = {
+      ...row,
+      inSite: Number(row.inSite) === 1,
+      sms: Number(row.sms) === 1,
+      wechat: Number(row.wechat) === 1,
+      email: Number(row.email) === 1,
+      quietEnabled: Number(row.quietEnabled) === 1,
+    }
+    Object.assign(notifications, data)
+    return { ...data }
+  }
   await delay()
   return { ...notifications }
 }
 
 export async function updateNotificationsApi(payload) {
-  if (__USE_REMOTE && __remote.updateNotificationsApi) return __remote.updateNotificationsApi(payload);
-  if (__USE_REMOTE && __remote.updateNotificationsApi) return __remote.updateNotificationsApi(payload);
+  if (__USE_REMOTE) {
+    const data = {
+      id: 1,
+      inSite: payload.inSite ? 1 : 0,
+      sms: payload.sms ? 1 : 0,
+      wechat: payload.wechat ? 1 : 0,
+      email: payload.email ? 1 : 0,
+      quietEnabled: payload.quietEnabled ? 1 : 0,
+      quietStart: payload.quietStart || '22:00:00',
+      quietEnd: payload.quietEnd || '07:00:00',
+    }
+    Object.assign(notifications, data)
+    await persist()
+    return {
+      ...data,
+      inSite: !!data.inSite,
+      sms: !!data.sms,
+      wechat: !!data.wechat,
+      email: !!data.email,
+      quietEnabled: !!data.quietEnabled,
+    }
+  }
   await delay()
   Object.assign(notifications, payload)
   await persist()
@@ -1571,9 +1612,13 @@ export async function getLinkageStrategiesApi() {
   if (__USE_REMOTE && __remote.getLinkageStrategiesApi) return __remote.getLinkageStrategiesApi();
   if (__USE_REMOTE && __remote.getLinkageStrategiesApi) return __remote.getLinkageStrategiesApi();
   await delay()
+  const normalizeEnabled = (item) => ({
+    ...item,
+    enabled: item.enabled === true || item.enabled === 1 || item.enabled === '1',
+  })
   return {
-    strategies: JSON.parse(JSON.stringify(linkageStrategies)),
-    templates: sceneTemplates.map((t) => ({ ...t })),
+    strategies: linkageStrategies.map(normalizeEnabled),
+    templates: sceneTemplates.map(normalizeEnabled),
   }
 }
 
@@ -3137,6 +3182,13 @@ export async function updateFarmOrderStatusApi(id, status) {
   }
   await persistBiz()
   return { ...order }
+}
+
+export async function startFarmOrderApi(id) {
+  if (__USE_REMOTE && __remote.updateFarmOrderStatusApi) {
+    return __remote.updateFarmOrderStatusApi(id, '进行中')
+  }
+  return updateFarmOrderStatusApi(id, '进行中')
 }
 
 export async function deleteFarmOrderApi(id) {

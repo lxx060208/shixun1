@@ -31,12 +31,12 @@ onMounted(async () => {
   loading.value = true
   try {
     const data = await getNotificationsApi()
-    form.inSite = data.inSite
-    form.sms = data.sms
-    form.wechat = data.wechat
-    form.email = data.email
-    form.quietEnabled = data.quietEnabled
-    form.quietRange = [data.quietStart, data.quietEnd]
+    form.inSite = Number(data.inSite) === 1
+    form.sms = Number(data.sms) === 1
+    form.wechat = Number(data.wechat) === 1
+    form.email = Number(data.email) === 1
+    form.quietEnabled = Number(data.quietEnabled) === 1
+    form.quietRange = [data.quietStart || '22:00:00', data.quietEnd || '07:00:00']
   } finally {
     loading.value = false
   }

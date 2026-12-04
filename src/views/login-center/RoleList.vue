@@ -115,9 +115,7 @@ onMounted(loadData)
         <el-table-column prop="description" label="角色描述" min-width="260" />
         <el-table-column prop="userCount" label="用户数" width="90" align="center">
           <template #default="{ row }">
-            <el-badge :value="row.userCount" :hidden="row.userCount === 0" type="success">
-              <span>{{ row.userCount }}</span>
-            </el-badge>
+            <span>{{ Number(row.userCount) || 0 }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="创建时间" min-width="170" />

@@ -68,6 +68,10 @@ const purchaseDialog = ref(false)
 const purchaseSaving = ref(false)
 const purchaseFormRef = ref()
 const purchaseForm = reactive({ id: '', purchaseNo: '', material: '', supplier: '', quantity: 0, unit: '袋', unitPrice: 0, purchaser: '' })
+const purchaseCategory = ref('')
+const purchaseMaterialOptions = computed(() =>
+  farmMaterials.filter((material) => !purchaseCategory.value || material.category === purchaseCategory.value),
+)
 
 const purchaseRules = {
   material: [{ required: true, message: '请选择农资', trigger: 'change' }],
@@ -263,7 +267,16 @@ function onMaterialChange(name) {
   if (m) purchaseForm.unit = m.unit
 }
 
+function onPurchaseCategoryChange() {
+  const selected = farmMaterials.find((material) => material.name === purchaseForm.material)
+  if (selected && selected.category !== purchaseCategory.value) {
+    purchaseForm.material = ''
+    purchaseForm.unit = '袋'
+  }
+}
+
 function openCreatePurchase() {
+  purchaseCategory.value = ''
   Object.assign(purchaseForm, { id: '', purchaseNo: genPurchaseNo(), material: '', supplier: '', quantity: 0, unit: '袋', unitPrice: 0, purchaser: '' })
   purchaseDialog.value = true
 }
@@ -580,9 +593,16 @@ onMounted(() => {
         </el-form-item>
         <el-row :gutter="16">
           <el-col :span="12">
+            <el-form-item label="农资分类">
+              <el-select v-model="purchaseCategory" clearable placeholder="全部分类" style="width: 100%" @change="onPurchaseCategoryChange">
+                <el-option v-for="category in categories" :key="category" :label="category" :value="category" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
             <el-form-item label="农资名称" prop="material">
-              <el-select v-model="purchaseForm.material" placeholder="请选择农资" style="width: 100%" @change="onMaterialChange">
-                <el-option v-for="m in farmMaterials" :key="m.id" :label="m.name" :value="m.name" />
+              <el-select v-model="purchaseForm.material" filterable placeholder="请选择农资" style="width: 100%" @change="onMaterialChange">
+                <el-option v-for="m in purchaseMaterialOptions" :key="m.id" :label="m.name" :value="m.name" />
               </el-select>
             </el-form-item>
           </el-col>

@@ -15,6 +15,14 @@ import { hydrateBiz } from './api/index'
 
 const app = createApp(App)
 
+window.addEventListener('samp:unauthorized', () => {
+  const redirect = window.location.pathname + window.location.search
+  router.replace({
+    path: '/login',
+    query: redirect && redirect !== '/login' ? { redirect } : undefined,
+  }).catch(() => {})
+})
+
 app.use(createPinia())
 app.use(router)
 app.use(ElementPlus, { locale: zhCn })

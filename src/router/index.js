@@ -328,18 +328,18 @@ function firstPermittedPath(auth) {
 }
 
 // 路由守卫：未登录跳转登录页，已登录访问登录页跳转工作台
-router.beforeEach(async (to, from, next) => {
+router.beforeEach(async (to) => {
   document.title = to.meta.title
     ? `${to.meta.title} - 智慧农业综合管理平台`
     : '智慧农业综合管理平台'
 
   const auth = useAuthStore()
   if (to.meta.public) {
-    if (to.path === '/login' && auth.isLoggedIn) return next('/dashboard')
-    return next()
+    if (to.path === '/login' && auth.isLoggedIn) return '/dashboard'
+    return true
   }
   if (!auth.isLoggedIn) {
-    return next({ path: '/login', query: { redirect: to.fullPath } })
+    return { path: '/login', query: { redirect: to.fullPath } }
   }
   // 恢复会话（如刷新页面）后确保角色权限已加载，按钮/菜单权限判断才准确
   await auth.ensurePermissions()
@@ -347,9 +347,9 @@ router.beforeEach(async (to, from, next) => {
   const required = to.meta.permission
   if (required && !auth.hasPermission(required)) {
     ElMessage.warning('您没有权限访问该页面')
-    return next(firstPermittedPath(auth))
+    return firstPermittedPath(auth)
   }
-  next()
+  return true
 })
 
 export default router

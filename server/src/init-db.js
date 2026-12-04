@@ -27,8 +27,14 @@ async function main() {
 
   await conn.query(schema)
   console.log('已执行 schema.sql（41 张表）')
-  await conn.query(seed)
-  console.log('已执行 seed.sql（种子数据）')
+
+  const [[{ count }]] = await conn.query('SELECT COUNT(*) AS count FROM users')
+  if (Number(count) === 0) {
+    await conn.query(seed)
+    console.log('已执行 seed.sql（种子数据）')
+  } else {
+    console.log('检测到已有数据，跳过 seed.sql（保留现有数据）')
+  }
 
   await conn.end()
   console.log('数据库初始化完成 ✔')

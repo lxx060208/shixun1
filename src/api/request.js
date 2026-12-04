@@ -34,6 +34,9 @@ request.interceptors.response.use(
     // 后端返回 { code, message, data } 时，把业务信息挂到 Error 上，便于前端读取 err.message / err.code / err.failedAttempts
     const data = error.response?.data
     if (data && typeof data === 'object') {
+      if (error.response?.status === 401) {
+        window.dispatchEvent(new CustomEvent('samp:unauthorized'))
+      }
       const err = new Error(data.message || error.message || '请求失败')
       err.code = data.bizCode ?? data.code ?? error.response?.status
       err.failedAttempts = data.failedAttempts
