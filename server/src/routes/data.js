@@ -174,8 +174,22 @@ async function getNullableDateColumns(table) {
   }
 }
 
+// 各表 NOT NULL 列的兜底默认值，防止前端漏传导致 MySQL 拒绝写入
+const TABLE_DEFAULTS = {
+  users: { failedAttempts: 0, mustChangePassword: 0, status: 1 },
+}
+
 async function prepareRow(table, row) {
   const prepared = prepRow(row)
+  // 先补默认值，再走 bcrypt / nullableDate 等后处理
+  const defaults = TABLE_DEFAULTS[table]
+  if (defaults) {
+    for (const [col, def] of Object.entries(defaults)) {
+      if (prepared[col] === undefined || prepared[col] === null || prepared[col] === '') {
+        prepared[col] = def
+      }
+    }
+  }
   const nullableDateColumns = await getNullableDateColumns(table)
   for (const column of nullableDateColumns) {
     if (prepared[column] === '') prepared[column] = null
