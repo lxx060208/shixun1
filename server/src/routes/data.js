@@ -125,6 +125,74 @@ function assertWriteAccess(req, res, table) {
   return false
 }
 
+// 从 MySQL 读出数据后做统一类型修正：
+//   1) LONGTEXT CHECK(json_valid) 的 JSON string → object/array
+//   2) TINYINT(1) 的 0/1 → boolean（status/enabled/locked/mustChangePassword 等）
+//   3) DECIMAL 的 string → number（stock/price/consumed 等）
+//   4) 'true'/'false' 字符串 → boolean
+// 只给"真正语义上是布尔"的列做 0/1 → boolean 转换
+// 注意：status 列（启用/停用、成功/失败）在前端全按 === 1 数字比较，不能转！
+const BOOL_COLUMNS = new Set([
+  'enabled',          // 开关（alarmRules/linkageStrategies/sceneTemplates）
+  'locked',           // 是否上锁（controlGroups）
+  'mustChangePassword', // 是否需要改密（users）
+  'active',           // 是否激活
+  'online',           // 是否在线（iotDevices/devices）
+  'confirmRequired',  // 是否需确认
+  'read',             // 是否已读
+])
+const DECIMAL_COLUMN_NAMES = /(price|stock|amount|total|consumed|remaining|quantity|qty|threshold|power|area|progress|paid|received)/i
+
+function tryParseJsonString(v) {
+  if (typeof v !== 'string') return v
+  const trimmed = v.trim()
+  if (!trimmed || (trimmed[0] !== '{' && trimmed[0] !== '[')) return v
+  try {
+    const parsed = JSON.parse(trimmed)
+    if (typeof parsed === 'object') return parsed
+    return v
+  } catch { return v }
+}
+
+function normalizeRow(row) {
+  if (!row || typeof row !== 'object') return row
+  const out = {}
+  for (const [k, v] of Object.entries(row)) {
+    // 递归处理嵌套对象（JSON.parse 出来的）
+    let val = v
+    val = tryParseJsonString(val)
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      // 如果是 JSON.parse 出来的对象，里面可能还有 JSON string
+      val = normalizeRow(val)
+    }
+    // JSON string 里嵌套的数组元素也可能是 JSON string
+    if (Array.isArray(val)) {
+      val = val.map((item) => tryParseJsonString(item))
+    }
+    // TINYINT → boolean（但要排除用户 id 这种真正的数字列）
+    if (typeof val === 'number' && Number.isInteger(val) && (val === 0 || val === 1)) {
+      if (BOOL_COLUMNS.has(k) || (k.startsWith('is') && k.length > 2)) {
+        val = !!val
+      }
+    }
+    // DECIMAL string → number
+    if (typeof val === 'string' && DECIMAL_COLUMN_NAMES.test(k)) {
+      const num = Number(val)
+      if (!Number.isNaN(num)) val = num
+    }
+    // 'true'/'false' string → boolean
+    if (typeof val === 'string' && (val === 'true' || val === 'false')) {
+      val = val === 'true'
+    }
+    out[k] = val
+  }
+  return out
+}
+
+function normalizeRows(rows) {
+  return rows.map(normalizeRow)
+}
+
 // 返回整库快照，供前端启动加载和检测数据库外部变更。
 router.get('/snapshot', async (req, res, next) => {
   try {
@@ -134,7 +202,7 @@ router.get('/snapshot', async (req, res, next) => {
     )
     const snapshot = Object.fromEntries(tables.map((table, index) => [
       table,
-      scopeRows(table, results[index][0], req.actor),
+      normalizeRows(scopeRows(table, results[index][0], req.actor)),
     ]))
     return res.json({ code: 200, message: 'success', data: snapshot })
   } catch (e) { next(e) }
@@ -177,6 +245,9 @@ async function getNullableDateColumns(table) {
 // 各表 NOT NULL 列的兜底默认值，防止前端漏传导致 MySQL 拒绝写入
 const TABLE_DEFAULTS = {
   users: { failedAttempts: 0, mustChangePassword: 0, status: 1 },
+  linkageStrategies: { enabled: 1 },
+  sceneTemplates: { enabled: 0 },
+  alarmRules: { enabled: 1 },
 }
 
 async function prepareRow(table, row) {
@@ -191,8 +262,12 @@ async function prepareRow(table, row) {
     }
   }
   const nullableDateColumns = await getNullableDateColumns(table)
+  // 破折号 '-' / '—' / '--' / 'N/A' 是前端常用的"无数据"占位符，DATETIME 列不接受，转 NULL
+  const PLACEHOLDER = new Set(['', '-', '—', '--', 'N/A', 'n/a', 'null', 'Null'])
   for (const column of nullableDateColumns) {
-    if (prepared[column] === '') prepared[column] = null
+    const val = prepared[column]
+    if (val === null || val === undefined) continue
+    if (typeof val === 'string' && PLACEHOLDER.has(val.trim())) prepared[column] = null
   }
   const hashPattern = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/
   if (table === 'users' && typeof prepared.password === 'string' && !hashPattern.test(prepared.password)) {
@@ -545,7 +620,7 @@ router.get('/:table', async (req, res, next) => {
     if (_limit) sql += ` LIMIT ${Number(_limit) || 1000}`
     if (_offset) sql += ` OFFSET ${Number(_offset) || 0}`
     const [rows] = await pool.query(sql)
-    return res.json({ code: 200, message: 'success', data: scopeRows(req.params.table, rows, req.actor) })
+    return res.json({ code: 200, message: 'success', data: normalizeRows(scopeRows(req.params.table, rows, req.actor)) })
   } catch (e) { next(e) }
 })
 
@@ -557,7 +632,7 @@ router.get('/:table/:id', async (req, res, next) => {
     const [rows] = await pool.query(`SELECT * FROM \`${req.params.table}\` WHERE \`${t.pk}\` = ?`, [req.params.id])
     const scoped = scopeRows(req.params.table, rows, req.actor)
     if (!scoped.length) return res.status(404).json({ code: 404, message: '记录不存在', data: null })
-    return res.json({ code: 200, message: 'success', data: scoped[0] })
+    return res.json({ code: 200, message: 'success', data: normalizeRow(scoped[0]) })
   } catch (e) { next(e) }
 })
 

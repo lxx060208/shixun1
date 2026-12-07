@@ -509,25 +509,15 @@ export async function updateProfileApi(payload) {
 }
 
 export async function changePasswordApi({ id, oldPassword, newPassword }) {
-  await delay()
-  const user = users.find((u) => u.id === id)
-  if (!user) throw new Error('用户不存在')
-  if (oldPassword !== (user.password || '123456')) throw new Error('当前密码错误')
-  // 后端与前端保持一致的密码强度校验
-  if (!newPassword) throw new Error('新密码不能为空')
-  if (newPassword.length < 8 || newPassword.length > 20) throw new Error('新密码长度须为 8-20 位')
-  const classes = [
-    /[a-z]/.test(newPassword),
-    /[A-Z]/.test(newPassword),
-    /\d/.test(newPassword),
-    /[^A-Za-z0-9]/.test(newPassword),
-  ].filter(Boolean).length
-  if (classes < 3) throw new Error('新密码强度不足：至少包含小写字母、大写字母、数字、特殊符号中的 3 类')
-
+  if (__USE_REMOTE && __remote.changePasswordApi) return __remote.changePasswordApi({ id, oldPassword, newPassword })
+  // 改密统一交给后端 /auth/change-password：
+  //   - bcrypt.compare 校验当前密码（前端内存里存的是 bcrypt 哈希，没法明文比对）
+  //   - 后端同时做密码强度校验 + 密码不能相同校验
   await withSyncWrite(() => request.post('/auth/change-password', { oldPassword, newPassword }))
+  const user = users.find((u) => String(u.id) === String(id))
   if (user) {
-    user.passwordChangedAt = Date.now()
-    user.mustChangePassword = false
+    user.passwordChangedAt = new Date().toISOString().slice(0,19).replace('T',' ')
+    user.mustChangePassword = 0
   }
   return { success: true }
 }
