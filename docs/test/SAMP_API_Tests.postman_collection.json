@@ -1,0 +1,657 @@
+{
+  "info": {
+    "name": "SAMP 后端接口自测集合（TC-01~TC-15）",
+    "description": "智慧农业综合管理平台后端接口自测集合，与《17 后端接口清单与接口自测记录表》一一对应。登录成功后请将返回的 token 填入集合变量 token。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3001"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "TC-01 API-01 用户登录",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\": \"admin\", \"password\": \"123456\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"返回 token\", () => pm.expect(pm.response.json().data.token).to.be.a(\"string\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-02 API-01 错误密码",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\": \"admin\", \"password\": \"wrong-password\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"业务码 PASSWORD_WRONG\", () => pm.expect(pm.response.json().data.bizCode).to.eql(\"PASSWORD_WRONG\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-03 API-07 获取当前用户",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "me"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"无 password 字段\", () => pm.expect(pm.response.json().data).to.not.have.property(\"password\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-04 API-05 整库快照",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/data/snapshot",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "data",
+            "snapshot"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"41 张表\", () => pm.expect(Object.keys(pm.response.json().data).length).to.eql(41));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-05 API-02 设备台账",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/data/iotDevices?_limit=2",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "data",
+            "iotDevices?_limit=2"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"返回 2 条\", () => pm.expect(pm.response.json().data.length).to.eql(2));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-06 API-03 告警级别筛选（不通过，Q-01）",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/data/alarmRealtimeList?level=严重",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "data",
+            "alarmRealtimeList?level=严重"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"仅严重级别\", () => pm.response.json().data.forEach(x => pm.expect(x.level).to.eql(\"严重\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-07 API-02 未登录访问",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/data/users",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "data",
+            "users"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"401\", () => pm.expect(pm.response.code).to.eql(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-08 API-06 运维越权新增用户",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/data/users",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "data",
+            "users"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\": \"hack\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"403\", () => pm.expect(pm.response.code).to.eql(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-09 API-11 控制分组查询",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/data/controlDeviceGroups?_limit=2",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "data",
+            "controlDeviceGroups?_limit=2"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"返回 2 条\", () => pm.expect(pm.response.json().data.length).to.eql(2));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-10 API-12 控制分组详情",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/data/controlDeviceGroups/qs",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "data",
+            "controlDeviceGroups",
+            "qs"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"park=qs\", () => pm.expect(pm.response.json().data.park).to.eql(\"qs\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-11 API-13 农事工单查询",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/data/farmWorkOrders?_limit=2",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "data",
+            "farmWorkOrders?_limit=2"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"返回 2 条\", () => pm.expect(pm.response.json().data.length).to.eql(2));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-12 API-14 农事记录查询",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/data/farmRecords?_limit=2",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "data",
+            "farmRecords?_limit=2"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"返回 2 条\", () => pm.expect(pm.response.json().data.length).to.eql(2));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-13 API-04 销售订单查询",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/data/salesOrders?_order=id&_limit=2",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "data",
+            "salesOrders?_order=id&_limit=2"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"按 id 降序\", () => { const a=pm.response.json().data.map(x=>x.id); pm.expect(a[0]).to.be.above(a[1]); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-14 API-15 知识文章查询",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/data/knowledgeArticles?_limit=2",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "data",
+            "knowledgeArticles?_limit=2"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"返回 2 条\", () => pm.expect(pm.response.json().data.length).to.eql(2));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-15 API-16 病虫害图鉴查询",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/data/pestLibrary?_limit=2",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "data",
+            "pestLibrary?_limit=2"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"响应结构 code=200\", () => pm.expect(pm.response.json().code).to.eql(200));",
+              "pm.test(\"返回 2 条\", () => pm.expect(pm.response.json().data.length).to.eql(2));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
